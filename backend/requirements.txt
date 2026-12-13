@@ -1,0 +1,6 @@
+agno==3.1.1
+fastapi==0.136.3
+httpx>=0.28,<0.29
+openai>=2,<3
+uvicorn>=0.34,<1
+tzdata>=2025.2
