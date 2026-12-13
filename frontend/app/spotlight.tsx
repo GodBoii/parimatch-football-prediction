@@ -1,0 +1,66 @@
+import { ArrowUpRight, ChartNoAxesColumn, ChevronLeft, ChevronRight, MapPin, Trophy } from "lucide-react";
+import { Crest } from "./match-ui";
+import { Kickoff } from "./analysis";
+import type { Fixture } from "./api";
+import type { Snapshot } from "./snapshot";
+
+const sides = ["home", "draw", "away"] as const;
+
+export function Chances({ saved }: { saved: Snapshot }) {
+  const { chances, picks, fixture } = saved;
+  const favorite = picks[0];
+  return <div className="chances">
+    <div className="stat-title"><ChartNoAxesColumn size={17} />Win probability <small>Gemini Decision 1</small></div>
+    <div className="split" aria-hidden="true">
+      {sides.map(side => <i key={side} data-lead={side === favorite} style={{flex: chances[side]}} />)}
+    </div>
+    <div className="outcomes">
+      {sides.map(side => <div key={side} data-lead={side === favorite}>
+        {side === "draw" ? "Draw" : fixture[side].abbreviation}
+        <b>{(chances[side] * 100).toFixed(1)}%</b>
+      </div>)}
+    </div>
+  </div>;
+}
+
+type Props = {
+  fixture: Fixture;
+  saved?: Snapshot;
+  timezone: string;
+  starting: boolean;
+  error: string;
+  onAnalyze: () => void;
+  step: (offset: number) => void;
+  multiple: boolean;
+};
+
+export function Spotlight({fixture, saved, timezone, starting, error, onAnalyze, step, multiple}: Props) {
+  const available = saved || (fixture.state === "scheduled" && Date.parse(fixture.kickoff) > Date.now());
+  return <aside className="spotlight" aria-label="Selected match">
+    <div className="feature-nav">
+      <span><Trophy size={16}/>{fixture.competition}</span>
+      {multiple && <div>
+        <button aria-label="Previous fixture" onClick={() => step(-1)}><ChevronLeft size={18}/></button>
+        <button aria-label="Next fixture" onClick={() => step(1)}><ChevronRight size={18}/></button>
+      </div>}
+    </div>
+    <div className="match-art" key={fixture.id}>
+      <div className="duel">
+        <div><Crest team={fixture.home} large/><strong>{fixture.home.name}</strong></div>
+        <em>VS</em>
+        <div><Crest team={fixture.away} large/><strong>{fixture.away.name}</strong></div>
+      </div>
+      <div className="venue"><Kickoff fixture={fixture} timezone={timezone}/>
+        {fixture.venue && <span><MapPin size={14}/>{fixture.venue}</span>}
+      </div>
+    </div>
+    <div className="decision">
+      {saved && <Chances saved={saved} key={fixture.id}/>}
+      {error && <p className="notice" role="alert">{error}</p>}
+      <button className="analyze-button" disabled={!available || starting} onClick={onAnalyze}>
+        {saved ? "View analysis" : starting ? "Starting analysis…" : "Analyze match"}<ArrowUpRight size={19}/>
+      </button>
+      {!available && <p>Pre-match analysis is available before kickoff.</p>}
+    </div>
+  </aside>;
+}
