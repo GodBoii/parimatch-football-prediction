@@ -1,0 +1,240 @@
+.touchline {
+  --base:#0d0f12; --surface:#16191e; --raised:#21252b; --line:#2c3037;
+  --text:#f5f6fa; --muted:#a2a9b5; --accent:#c0fa59; --accent-text:#172008;
+  --radius:18px; --control:10px; --display:"DM Sans Variable",sans-serif;
+  --tint:color-mix(in srgb,var(--accent) 10%,var(--surface));
+  --shimmer-base:var(--muted); --shimmer-highlight:var(--text);
+  color:var(--text); background:var(--base); min-height:100dvh;
+  font-family:"DM Sans Variable",sans-serif;
+}
+.topbar {border-bottom:1px solid var(--line);background:var(--surface)}
+.wordmark {font-size:1.8rem;font-weight:850}
+.timezone,.feature-nav,.feature-nav span,.feature-nav div,.source,.toolbar,.page-heading,.dates,.report-nav,.stat-title,.venue,.venue span {
+  display:flex;align-items:center;gap:8px
+}
+.timezone {justify-self:end;color:var(--muted);font-size:.85rem}
+.dates button,.feature-nav button {
+  border:0;color:var(--muted);background:transparent;display:grid;place-items:center;
+  height:36px;min-width:34px;border-radius:var(--control);font-size:.85rem;font-weight:700
+}
+.dates button:hover,.feature-nav button:hover {background:var(--raised);color:var(--text)}
+.dates button[aria-pressed=true] {background:var(--accent);color:var(--accent-text)}
+.main-content {padding-block:34px 80px}
+.page-heading,.toolbar,.report-nav,.stat-title,.feature-nav {justify-content:space-between}
+.page-heading {margin-bottom:24px}
+.page-heading h1 {font:800 clamp(2.25rem,4vw,3.4rem)/1 var(--display);letter-spacing:-.055em;margin:0}
+.source {gap:20px;color:var(--muted);font-size:.83rem}
+.source label {position:relative}
+.source select {appearance:none;background:var(--surface);color:var(--text);border:1px solid var(--line);padding:10px 32px 10px 14px;border-radius:var(--control);font-weight:600;cursor:pointer}
+.source label svg {position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none}
+.toolbar {margin-bottom:22px;flex-wrap:wrap;gap:14px}
+.dates {gap:4px;padding:4px;border:1px solid var(--line);border-radius:calc(var(--control) + 4px);background:var(--surface)}
+.dates button {padding-inline:18px}
+.filters {margin:0;flex:1;max-width:560px;min-width:min(100%,390px);grid-template-columns:minmax(0,1fr) minmax(160px,38%)}
+.search,.competition-filter,.date-selector,.analyze-button {border-radius:var(--control)}
+.date-selector {min-height:0;padding:5px;flex:1;max-width:490px}
+.dashboard-grid {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(365px,1fr);align-items:start;gap:24px}
+.dashboard-grid:not(:has(.panel-column)) {grid-template-columns:1fr}
+.panel-column {position:sticky;top:18px;scroll-margin:16px}
+.competition-group,.history-list {border-radius:var(--radius)}
+.competition-group h3 {font-size:.96rem;padding:17px 20px}
+.competition-group h3 small {margin-left:auto;color:var(--muted);font-weight:500;white-space:nowrap}
+.fixture-row {min-height:72px;grid-template-columns:56px minmax(0,1fr) 84px 18px;padding-inline:20px;gap:14px}
+.fixture-row time {font:700 .94rem "DM Sans Variable",sans-serif;color:var(--text)}
+.fixture-row time small {display:block;font-size:.72rem;font-weight:500;color:var(--muted);margin-top:2px}
+.team-name {font-size:.93rem;gap:10px;letter-spacing:-.02em}
+.crest {width:30px;height:30px}
+.crest > * {grid-area:1 / 1;min-width:0;min-height:0}
+.crest img[data-visible=false] {opacity:0}
+.crest img {filter:drop-shadow(0 2px 3px #07112818)}
+.pick {font-size:.75rem;color:var(--muted);text-transform:capitalize;justify-self:end}
+[aria-pressed=true] .pick {color:var(--accent)}
+.spotlight {position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;isolation:isolate}
+.feature-nav {padding:18px 22px 0;font-size:.84rem;font-weight:650}
+.feature-nav span svg,.stat-title svg {color:var(--accent)}
+.feature-nav div {gap:6px}
+.feature-nav button {border:1px solid var(--line);background:var(--surface);border-radius:50%;height:34px;color:var(--text)}
+.match-art {padding:34px 20px 24px}
+.duel {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;text-align:center}
+.duel>div {display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0}
+.duel strong {font:750 1.24rem/1.12 var(--display);letter-spacing:-.035em;overflow-wrap:anywhere;max-width:100%}
+.duel em {align-self:start;margin-top:28px;font:italic 800 1.1rem var(--display);opacity:.7}
+.crest-large {width:80px;height:80px}
+.venue {justify-content:center;font-size:.83rem;margin-top:19px;color:var(--muted);flex-wrap:wrap;gap:6px 14px;text-align:center}
+.venue span {gap:4px}
+.decision {padding:0 24px 24px}
+.decision p {font-size:.85rem}
+.chances {border-top:1px solid var(--line);padding:22px 0 24px}
+.stat-title {font-size:.9rem;font-weight:700}
+.stat-title small {margin-left:auto;color:var(--muted);font-weight:500}
+.split {display:flex;gap:4px;margin:18px 0 12px;transform-origin:left}
+.split i {height:8px;background:var(--muted);border-radius:var(--control)}
+.split i:nth-child(2) {opacity:.45}
+.split i[data-lead=true] {background:var(--accent)}
+.outcomes {display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:.76rem;color:var(--muted);font-weight:600}
+.outcomes div:first-child {text-align:left}
+.outcomes div:last-child {text-align:right}
+.outcomes b {font:750 1.55rem var(--display);display:block;letter-spacing:-.045em;color:var(--text)}
+.outcomes [data-lead=true] b {color:var(--accent)}
+.analyze-button {min-height:50px;font-size:.96rem}
+.analyze-button:hover:enabled {filter:brightness(1.08)}
+.analyze-button:hover:enabled svg {transform:translate(2px,-2px)}
+.votes {padding:24px}
+.votes h2 {margin:0;font:750 1.65rem var(--display)}
+.votes p,.votes a {font-size:.86rem;color:var(--muted)}
+.votes div {display:flex;justify-content:space-between;gap:12px;padding:16px 0;border-top:1px solid var(--line)}
+.votes strong {text-align:right}
+.votes a {display:inline-block;color:var(--accent);margin-top:15px}
+.run-heading .crest-large {width:62px;height:62px}
+.run-forecast .probability b {font-family:var(--display)}
+.small-button {display:inline-flex;align-items:center}
+@media(min-width:901px) {
+  .panel-column {max-height:calc(100dvh - 36px);overflow:auto;scrollbar-width:thin}
+}
+.history-row {padding:14px 20px}
+.history-row:hover {color:var(--accent)}
+/* Floodlight */
+.touchline .page-heading h1,.touchline .run-title h1 {
+  font:700 clamp(3rem,5vw,4.4rem)/.95 "Barlow Condensed",sans-serif;letter-spacing:-.025em;text-transform:uppercase
+}
+.touchline .page-heading h1::after {content:"";display:inline-block;width:.2em;height:.7em;transform:skew(-14deg);background:var(--accent);margin-left:.19em}
+.touchline .spotlight::before,.touchline .run-heading {
+  background:linear-gradient(180deg,#0c10169e, #0c101633 36%,var(--surface) 99%),url(/stadium.jpg) center 55%/cover
+}
+.touchline .spotlight::before {content:"";position:absolute;inset:0 0 auto;height:290px;z-index:-1}
+.touchline .duel,.touchline .feature-nav {text-shadow:0 2px 8px #000}
+.touchline .venue,.touchline .run-meta {color:#e0e4ec}
+.touchline .match-art {padding-block:46px 28px}
+.touchline .duel img {filter:drop-shadow(0 5px 9px #080e16aa)}
+.touchline .analyze-button {border-radius:30px}
+
+@media(max-width:1120px) {
+  .fixture-row {padding-inline:12px;gap:7px}
+  .team-name {gap:6px;font-size:.86rem}
+}
+@media(max-width:900px) {
+  .touchline .dashboard-grid,.touchline .run-grid {grid-template-columns:minmax(0,1fr)}
+  .panel-column {position:static;grid-row:1}
+  .topbar-inner {grid-template-columns:1fr auto 1fr;gap:12px}
+  .t-tab {width:110px;font-size:.8rem}
+  .filters,.date-selector {max-width:none}
+  .filters {min-width:min(100%,350px)}
+  .touchline .spotlight::before {height:225px}
+  .duel strong {font-size:1.06rem}
+  .feature-nav {padding:14px 16px 0}
+  .touchline .match-art {padding:22px 12px 18px}
+  .decision {padding:0 16px 16px}
+  .chances {padding-block:14px}
+  .split {margin:12px 0 8px}
+  .main-content {padding-top:22px}
+}
+@media(max-width:700px) {
+  .touchline .topbar-inner {grid-template-columns:1fr auto;gap:8px;padding-block:12px 8px}
+  .touchline .wordmark {grid-row:1;grid-column:1;font-size:1.45rem;gap:6px}
+  .touchline .t-tabs {grid-column:1/-1;grid-row:2;width:100%}
+  .t-tab {flex:1;width:auto;height:40px}
+  .t-tabs-pill {height:40px}
+  .page-heading {margin-bottom:16px;flex-wrap:wrap}
+  .touchline .page-heading h1 {font-size:2.25rem}
+  .source select {font-size:.75rem;padding:9px 22px 9px 9px}
+  .source label svg {right:6px}
+  .toolbar {gap:10px;margin-bottom:14px}
+  .dates,.filters {width:100%;min-width:0;flex:auto}
+  .dates button {flex:1;padding-inline:4px;font-size:.78rem}
+  .filters {grid-template-columns:minmax(0,1fr) 145px}
+  .touchline .spotlight {display:block;padding:0}
+  .crest-large {width:62px;height:62px}
+  .duel em {margin-top:20px}
+  .duel>div {gap:9px}
+  .venue {margin-top:14px;font-size:.77rem}
+  .stat-title,.feature-nav {font-size:.8rem}
+  .outcomes b {font-size:1.28rem}
+  .touchline .competition-group {grid-template-columns:1fr}
+  .touchline .run-forecast {grid-row:1}
+  .touchline .duel strong {text-wrap:balance}
+  .touchline .competition-group h3 {font-size:.86rem;padding:14px 10px;gap:6px}
+  .touchline .fixture-row,.touchline .history-row {padding:12px;gap:6px}
+  .touchline .fixture-row {grid-template-columns:46px minmax(0,1fr) auto 14px}
+  .touchline .match-teams {grid-template-columns:1fr;gap:6px}
+  .touchline .team-name {font-size:.84rem}
+  .versus-dash {display:none}
+  .team-name .crest {width:22px;height:22px}
+  .pick,.fixture-status {font-size:.66rem}
+  .touchline .fixture-row time {font-size:.8rem}
+  .report-nav {flex-wrap:wrap}
+  .touchline .run-title h1 {font-size:1.65rem}
+  .run-heading .crest-large {width:34px;height:34px}
+  .votes {padding:16px;font-size:.85rem}
+  .touchline .run-forecast .probability b {font-size:1.08rem}
+  .touchline .date-selector {gap:5px}
+  .date-long {display:none}
+  .date-short {display:inline}
+}
+@media(max-width:380px) {
+  .brand-mark,.row-link {display:none}
+  .filters {grid-template-columns:1fr}
+  .touchline .fixture-row {gap:4px}
+  .touchline .date-display strong {font-size:.75rem}
+  .touchline .date-selector .today-button {padding-inline:4px}
+  .date-selector .icon-button,.calendar-input {min-width:30px;width:30px}
+  .feature-nav {font-size:.74rem}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html {scroll-behavior:smooth}
+  .dates button,.feature-nav button,.fixture-row,.analyze-button svg,.analyze-button,.team-name .crest {
+    transition:background-color 150ms,color 150ms,filter 150ms,transform 250ms var(--tabs-ease),box-shadow 250ms
+  }
+  button:active:enabled {transform:scale(.98)}
+  .crest img {transition:opacity 150ms ease-out}
+  .dashboard-grid,.run-grid,.history-board,details[open]>:not(summary) {animation:rise 400ms var(--tabs-ease)}
+  .match-art,.chances {animation:rise 350ms var(--tabs-ease)}
+  .split,.bar-track span {transform-origin:left;animation:fill-bar 500ms var(--tabs-ease)}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .fixture-row:hover .crest {transform:scale(1.12)}
+}
+@keyframes rise {from {opacity:0;transform:translateY(10px)}}
+@keyframes fill-bar {from {transform:scaleX(0)}}
+/* Loading text from Jakub Antalik's transitions.dev */
+:root {--shimmer-dur:2000ms;--shimmer-band:400%;--shimmer-ease:linear}
+/* Two-layer construction:
+   1. The base text renders normally in --shimmer-base.
+   2. ::before duplicates it via content: attr(data-text),
+      paints a transparent → highlight → transparent gradient
+      onto it, and clips that gradient to the glyphs via
+      background-clip: text. Animating background-position
+      sweeps the band across the text. */
+.t-shimmer {
+  position: relative;
+  display: inline-block;
+  color: var(--shimmer-base);
+}
+.t-shimmer::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent          0%,
+    transparent         40%,
+    var(--shimmer-highlight) 50%,
+    transparent         60%,
+    transparent        100%
+  );
+  background-size: var(--shimmer-band) 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: t-shimmer var(--shimmer-dur) var(--shimmer-ease) infinite;
+}
+@keyframes t-shimmer {
+  0%   { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-shimmer::before { animation: none !important; }
+}
