@@ -1,0 +1,21 @@
+/.env
+**/.env
+**/.env.*
+!**/.env.example
+/polymarket-reference/
+/How to Access v2 Changelog Documentation in Markdown/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.pytest_cache/
+**/.ruff_cache/
+**/.venv/
+**/node_modules/
+**/.next/
+**/next-env.d.ts
+**/*.tsbuildinfo
+/data/
+/output/
+*.log
+.DS_Store
+Thumbs.db
