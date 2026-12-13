@@ -1,0 +1,15 @@
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/touchline.sqlite3
+      AGNO_SESSIONS_DIR: /data/agno-sessions
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - touchline-data:/data
+    restart: unless-stopped
+
+volumes:
+  touchline-data:
