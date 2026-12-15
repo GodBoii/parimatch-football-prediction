@@ -36,7 +36,7 @@ async def replay(model: str, variant: str) -> bool:
             last = monotonic()
             start = datetime.now(UTC)
             try:
-                pick, probs = await decide(client, model, facts)
+                pick, probs, _ = await decide(client, model, facts)
             except (httpx.HTTPError, KeyError, TypeError, ValueError, IndexError, AttributeError) as error:
                 status = (
                     error.response.status_code
