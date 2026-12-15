@@ -1,0 +1,155 @@
+"""Append-only prediction records and separately verified regulation scores."""
+
+import json
+import logging
+import os
+import sqlite3
+import sys
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, TypeAdapter, model_validator
+
+from .feed import EspnFeed, ProviderError
+from .picks import MUSE, Probabilities
+from .schemas import Fixture, Side
+
+LOG = logging.getLogger(__name__)
+
+
+class Entry(BaseModel):
+    fixture: Fixture
+    model: Literal["gemini-decision-1", "meta/muse-ember-1.1:free", "Poisson"]
+    variant: Literal["original", "independent", "enriched", "live", "baseline"]
+    created: AwareDatetime
+    pick: Side
+    probabilities: Probabilities | None
+    facts: dict
+
+    @model_validator(mode="after")
+    def validate_entry(self):
+        if (self.model == "Poisson") != (self.variant == "baseline"):
+            raise ValueError("Baseline mismatch")
+        if self.created >= self.fixture.kickoff and self.variant not in ("independent", "enriched"):
+            raise ValueError("Late prediction")
+        if self.probabilities is None:
+            if self.variant != "original" or self.model != MUSE:
+                raise ValueError("Missing probabilities")
+        elif getattr(self.probabilities, self.pick) != max(self.probabilities.model_dump().values()):
+            raise ValueError("Choice mismatch")
+        return self
+
+
+def initialize(path: Path) -> None:
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS predictions (
+                fixture_id TEXT NOT NULL, variant TEXT NOT NULL, model TEXT NOT NULL,
+                kickoff TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)),
+                PRIMARY KEY(fixture_id, variant, model)
+            );
+            CREATE INDEX IF NOT EXISTS predictions_kickoff ON predictions(kickoff);
+            CREATE TABLE IF NOT EXISTS regulation_scores (
+                fixture_id TEXT PRIMARY KEY, home INTEGER NOT NULL CHECK(home>=0),
+                away INTEGER NOT NULL CHECK(away>=0), verified_at TEXT NOT NULL
+            );
+        """)
+
+
+def save(path: Path, entries: list[Entry]) -> int:
+    with closing(sqlite3.connect(path, timeout=10)) as db, db:
+        db.executemany(
+            """
+            INSERT INTO predictions VALUES (?,?,?,?,?)
+            ON CONFLICT(fixture_id,variant,model) DO NOTHING
+        """,
+            [
+                (
+                    r.fixture.id,
+                    r.variant,
+                    r.model,
+                    r.fixture.kickoff.astimezone(UTC).isoformat(),
+                    r.model_dump_json(),
+                )
+                for r in entries
+            ],
+        )
+        return db.total_changes
+
+
+def results(path: Path, fixture_id: str | None = None) -> list[dict]:
+    with closing(sqlite3.connect(path)) as db:
+        rows = db.execute(
+            """
+            SELECT json_remove(p.payload,'$.facts'), s.home, s.away
+            FROM predictions p LEFT JOIN regulation_scores s USING(fixture_id)
+            WHERE (? IS NULL OR p.fixture_id=?) ORDER BY p.kickoff DESC, p.fixture_id, p.variant, p.model
+        """,
+            (fixture_id, fixture_id),
+        ).fetchall()
+    output = []
+    for payload, home, away in rows:
+        r = json.loads(payload)
+        f = r.pop("fixture")
+        actual = None if home is None else "home" if home > away else "away" if away > home else "draw"
+        output.append(
+            dict(
+                **r,
+                id=f["id"],
+                home=f["home"]["name"],
+                away=f["away"]["name"],
+                kickoff=f["kickoff"],
+                competition=f["competition"],
+                retrospective=datetime.fromisoformat(r["created"]) >= datetime.fromisoformat(f["kickoff"]),
+                score=None if actual is None else f"{home}–{away}",
+                hit=None if actual is None else actual == r["pick"],
+            )
+        )
+    return output
+
+
+def settle(path: Path, feed: EspnFeed) -> None:
+    now = datetime.now(UTC)
+    with closing(sqlite3.connect(path)) as db:
+        pending = db.execute(
+            """
+            SELECT DISTINCT json_extract(payload,'$.fixture') FROM predictions
+            WHERE kickoff < ? AND fixture_id NOT IN (SELECT fixture_id FROM regulation_scores)
+        """,
+            ((now - timedelta(minutes=90)).isoformat(),),
+        ).fetchall()
+        for (payload,) in pending:
+            fixture = Fixture.model_validate_json(payload)
+            try:
+                current, summary = feed.get_fixture(fixture.id)
+                if (current.home.id, current.away.id, current.kickoff) != (
+                    fixture.home.id,
+                    fixture.away.id,
+                    fixture.kickoff,
+                ):
+                    LOG.warning("Schedule or participants changed for %s", fixture.id)
+                    continue
+                game = summary["header"]["competitions"][0]
+                status = game["status"]["type"]
+                if not status.get("completed") or status.get("name") != "STATUS_FULL_TIME":
+                    continue
+                scores = {t["homeAway"]: int(t["score"]) for t in game["competitors"]}
+                with db:
+                    db.execute(
+                        "INSERT OR IGNORE INTO regulation_scores VALUES (?,?,?,?)",
+                        (fixture.id, scores["home"], scores["away"], now.isoformat()),
+                    )
+            except (ProviderError, KeyError, ValueError, TypeError, IndexError) as exc:
+                LOG.warning("Pending score for %s (%s)", fixture.id, type(exc).__name__)
+
+
+if __name__ == "__main__":
+    database = Path(os.environ["DATABASE_PATH"])
+    entries = TypeAdapter(list[Entry]).validate_json(sys.stdin.buffer.read())
+    initialize(database)
+    print("Inserted", save(database, entries))
+    with closing(EspnFeed()) as provider:
+        settle(database, provider)
+    print("Records", len(results(database)))
