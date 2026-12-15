@@ -109,7 +109,7 @@ async def previous_match(
     return facts
 
 
-async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast, summary: dict) -> dict:
+async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast | None, summary: dict) -> dict:
     f = e.fixture
     tools = fixture_tools(e, forecast)
     facts = {
@@ -152,7 +152,7 @@ async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast,
     return facts
 
 
-async def record_live(path: Path, e: Evidence, forecast: Forecast, summary: dict) -> None:
+async def record_live(path: Path, e: Evidence, forecast: Forecast | None, summary: dict) -> None:
     existing = {r["model"] for r in results(path, e.fixture.id) if r["variant"] == "live"}
     needed = [
         m
@@ -169,7 +169,7 @@ async def record_live(path: Path, e: Evidence, forecast: Forecast, summary: dict
         async def record(model: str) -> None:
             try:
                 async with asyncio.timeout(26):
-                    pick, probabilities = await decide(client, model, facts)
+                    pick, probabilities, preview = await decide(client, model, facts, report=True)
                 now = datetime.now(UTC)
                 if now < e.fixture.kickoff:
                     save(
@@ -180,7 +180,11 @@ async def record_live(path: Path, e: Evidence, forecast: Forecast, summary: dict
                                 variant="live",
                                 model=model,
                                 created=now,
-                                facts={"input": facts, "excluded_bookmaker_prices": price_history(summary)},
+                                facts={
+                                    "input": facts,
+                                    "excluded_bookmaker_prices": price_history(summary),
+                                    "preview": preview,
+                                },
                                 pick=pick,
                                 probabilities=probabilities,
                             )
