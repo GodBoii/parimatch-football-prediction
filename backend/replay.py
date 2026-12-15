@@ -15,8 +15,9 @@ from touchline.schemas import Evidence
 OUTPUT = Path("output/experiments")
 
 
-async def replay(model: str, variant: str) -> None:
+async def replay(model: str, variant: str) -> bool:
     failures = 0
+    complete = True
     last = 0
     async with httpx.AsyncClient(timeout=75) as client:
         for path in sorted(Path("data").glob("*/sessions/*/evidence.json")):
@@ -31,7 +32,7 @@ async def replay(model: str, variant: str) -> None:
             facts = independent(raw["input"])
             if variant == "enriched":
                 facts["observations"] = enrich(e)
-            await asyncio.sleep(max(0, last + (3.3 if model == MUSE else 2.2) - monotonic()))
+            await asyncio.sleep(max(0, last + (3.3 if model == MUSE else 4.5) - monotonic()))
             last = monotonic()
             start = datetime.now(UTC)
             try:
@@ -42,16 +43,17 @@ async def replay(model: str, variant: str) -> None:
                     if isinstance(error, httpx.HTTPStatusError)
                     else type(error).__name__
                 )
-                detail = error.response.text[:450] if status == 429 else ""
-                print(f.id, variant, model, status, detail, flush=True)
+                complete = False
+                print(f.id, variant, model, status, flush=True)
                 failures += 1
                 if failures >= 3 or status in (401, 402, 403, 404):
-                    return
-                await asyncio.sleep(12 if status == 429 else 2)
+                    return False
+                await asyncio.sleep(60 if status == 429 else 2)
                 continue
             failures = 0
             now = datetime.now(UTC)
             if start < f.kickoff <= now:
+                complete = False
                 continue
             row = {
                 "fixture": f.model_dump(mode="json"),
@@ -66,6 +68,7 @@ async def replay(model: str, variant: str) -> None:
             temp.write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
             temp.replace(output)
             print(f.id, variant, model, pick, flush=True)
+    return complete
 
 
 async def main() -> None:
@@ -76,7 +79,11 @@ async def main() -> None:
         for variant in sys.argv[1:] or ["independent", "enriched"]:
             if variant not in ("independent", "enriched"):
                 raise ValueError(variant)
-            await replay(model, variant)
+            for _ in range(2):
+                if await replay(model, variant):
+                    break
+            else:
+                raise RuntimeError(f"Incomplete {variant} for {model}. Rerun to resume.")
 
     await asyncio.gather(*(worker(model) for model in MODELS))
 
