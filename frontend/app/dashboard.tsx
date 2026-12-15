@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowDownRight, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, CircleAlert, Globe2, ListFilter, Search, Trophy } from "lucide-react";
 import { analysisUrl, api, type Fixture, type Run } from "./api";
 import { Spotlight } from "./spotlight";
+import { AnalysisMatches } from "./analysis/matches";
 import { snapshot } from "./snapshot";
 import { addDays, dayLabel, kickoffTime, localDate } from "./dates";
 import { MatchTeams, Status } from "./match-ui";
@@ -19,11 +20,19 @@ function errorMessage(error: unknown) {
 }
 
 export function Dashboard() {
-  const preview = useSearchParams().get("source") === "saved";
+  const params = useSearchParams();
+  const preview = params.get("source") === "saved";
   const home = preview ? "/?source=saved" : "/";
   const [savedDay, setSavedDay] = useState("");
   const router = useRouter();
-  const [tab, setTab] = useState<WorkspaceView>("fixtures");
+  const current = params.get("tab");
+  const tab: WorkspaceView = current === "analysis" || current === "history" ? current : "fixtures";
+  function setTab(view: WorkspaceView) {
+    const url = new URL(window.location.href);
+    if (view === "fixtures") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", view);
+    window.history.replaceState(null, "", url);
+  }
   const [clock, setClock] = useState<{ day: string; today: string; timezone: string } | null>(null);
   const [liveFeed, setFeed] = useState<Load<Fixture[]>>({ status: "loading" });
   const [history, setHistory] = useState<Load<Run[]>>({ status: "loading" });
@@ -44,7 +53,7 @@ export function Dashboard() {
   }, [router]);
 
   useEffect(() => {
-    if (!clock || preview) return;
+    if (!clock || preview || tab !== "fixtures") return;
     const controller = new AbortController();
     api.matches(clock.day, clock.timezone, controller.signal)
       .then(({ fixtures }) => setFeed({ status: "ready", data: fixtures }))
@@ -52,7 +61,7 @@ export function Dashboard() {
         if (!controller.signal.aborted) setFeed({ status: "error", message: errorMessage(error) });
       });
     return () => controller.abort();
-  }, [clock, reload, preview]);
+  }, [clock, reload, preview, tab]);
 
   useEffect(() => {
     if (preview || tab !== "history") return;
@@ -164,16 +173,16 @@ export function Dashboard() {
       </header>
       <main className="shell main-content" id="main-content" tabIndex={-1}>
         <header className="page-heading">
-          <h1>{tab === "history" ? "Run history" : "Match centre"}</h1>
+          <h1>{tab === "history" ? "Run history" : tab === "analysis" ? "Analysis" : "Match centre"}</h1>
           <div className="source">
             <Link className="small-button" href="/predictions">Prediction results</Link>
-            <label>
+            {tab !== "analysis" && <label>
               <select aria-label="Fixture source" value={preview ? "saved" : "live"}
                 onChange={e => window.location.assign(e.target.value === "saved" ? "/?source=saved" : "/")}>
                 <option value="saved">Saved fixtures</option>
                 <option value="live">Live workspace</option>
               </select><ChevronDown size={15}/>
-            </label>
+            </label>}
           </div>
         </header>
         <div id="workspace-fixtures" role="tabpanel" aria-labelledby="workspace-tab-fixtures" tabIndex={0} hidden={tab !== "fixtures"}>
@@ -243,6 +252,9 @@ export function Dashboard() {
               </div>}
             </div>
           </>}
+        </div>
+        <div id="workspace-analysis" role="tabpanel" aria-labelledby="workspace-tab-analysis" tabIndex={0} hidden={tab !== "analysis"}>
+          {tab === "analysis" && <AnalysisMatches />}
         </div>
         <div id="workspace-history" role="tabpanel" aria-labelledby="workspace-tab-history" tabIndex={0} hidden={tab !== "history"}>
             {tab === "history" && <section className="fixtures-section history-board" aria-labelledby="history-title">
