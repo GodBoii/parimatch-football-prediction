@@ -10,7 +10,7 @@ export function Chances({ saved }: { saved: Snapshot }) {
   const { chances, picks, fixture } = saved;
   const favorite = picks[0];
   return <div className="chances">
-    <div className="stat-title"><ChartNoAxesColumn size={17} />Win probability <small>Gemini Decision 1</small></div>
+    <div className="stat-title"><ChartNoAxesColumn size={17} />Win probability <small>Model 2</small></div>
     <div className="split" aria-hidden="true">
       {sides.map(side => <i key={side} data-lead={side === favorite} style={{flex: chances[side]}} />)}
     </div>
