@@ -80,14 +80,14 @@ export function MatchEvidence({ evidence, home, away }: { evidence: Evidence; ho
       {venue?.surface && <p>Surface: {venue.surface}</p>}
       {!!venue?.officials.length && <p>Match officials: {venue.officials.join(", ")}</p>}
       {weather ? <p>
-        {weather.location} · {weather.precision === "city" ? "City-level" : "Stadium-level"} kickoff forecast from Open-Meteo · {weather.temperature_c}°C
+        {weather.location} · {weather.precision === "city" ? "City-level" : "Stadium-level"} kickoff forecast · {weather.temperature_c}°C
         {weather.precipitation_probability !== null && ` · ${weather.precipitation_probability}% chance of precipitation`}
         {weather.wind_kmh !== null && ` · wind ${weather.wind_kmh} km/h`}
         {weather.wind_gusts_kmh !== null && ` · gusts ${weather.wind_gusts_kmh} km/h`}
       </p> : <p>Kickoff weather unavailable.</p>}
     </details>}
     {polymarket && <details>
-      <summary>Polymarket 90-minute prices</summary>
+      <summary>Match odds</summary>
       <ul>{priceLabels.map((side) => {
         const quote = polymarket[side];
         const label = side === "home" ? home : side === "away" ? away : "Draw";
@@ -98,7 +98,7 @@ export function MatchEvidence({ evidence, home, away }: { evidence: Evidence; ho
           {quote.volume_usd !== null && ` · ${usd.format(quote.volume_usd)} volume`}
         </li>;
       })}</ul>
-      <p><a href={polymarket.url}>View market on Polymarket</a> · Captured <time dateTime={polymarket.captured_at}>
+      <p><a href={polymarket.url}>View match odds</a> · Captured <time dateTime={polymarket.captured_at}>
         {new Date(polymarket.captured_at).toISOString().slice(0, 16).replace("T", " ")} UTC
       </time></p>
     </details>}
