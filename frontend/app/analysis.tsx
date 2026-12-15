@@ -5,8 +5,8 @@ import type { Fixture, Result, Run } from "./api";
 
 const stages = [
   { name: "fixture", label: "Verify fixture" },
-  { name: "evidence", label: "Gather football evidence" },
-  { name: "forecast", label: "Calculate probabilities" },
+  { name: "evidence", label: "Check recent form" },
+  { name: "forecast", label: "Compare teams" },
   { name: "analysis", label: "Write the analysis" },
 ];
 
@@ -59,10 +59,10 @@ export function ForecastView({ run }: { run: ForecastData }) {
             </div>
           ))}
         </div>
-        <span className="model-label">{forecast.model} · 90 minutes + stoppage</span>
+        <span className="model-label">Based on recent scores · 90 minutes plus stoppage time</span>
       </>}
       {evidence && <details>
-        <summary>Evidence and sources</summary>
+        <summary>Team form and news</summary>
         <div className="evidence-details">
           <span className="caption">Recent form · newest first</span>
           <Form matches={evidence.home_results} name={fixture.home.name} />
@@ -71,7 +71,6 @@ export function ForecastView({ run }: { run: ForecastData }) {
           {evidence.news.map((item) => <a key={item.url} href={item.url} target="_blank" rel="noreferrer">{item.headline} <ExternalLink size={13} /></a>)}
           {evidence.home_lineup.length > 0 && <p>{fixture.home.name} XI: {evidence.home_lineup.join(", ")}</p>}
           {evidence.away_lineup.length > 0 && <p>{fixture.away.name} XI: {evidence.away_lineup.join(", ")}</p>}
-          {evidence.missing.map((item) => <p key={item}>{item}</p>)}
           <time dateTime={evidence.collected_at}>Captured {new Date(evidence.collected_at).toLocaleString()}</time>
         </div>
       </details>}
@@ -85,7 +84,7 @@ export function ForecastView({ run }: { run: ForecastData }) {
               <input type="number" min="1.01" step="0.01" inputMode="decimal" placeholder="Decimal odds" value={odds[item.key]}
                 onChange={(event) => setOdds({ ...odds, [item.key]: event.currentTarget.value })} />
               {item.chance > 0 && <small>Break-even {(1 / item.chance).toFixed(2)}</small>}
-              {quoted > 1 && <small>Model-implied return {difference >= 0 ? "+" : ""}{(difference * 100).toFixed(1)}%</small>}
+              {quoted > 1 && <small>Estimated return {difference >= 0 ? "+" : ""}{(difference * 100).toFixed(1)}%</small>}
             </label>;
           })}
         </div>
