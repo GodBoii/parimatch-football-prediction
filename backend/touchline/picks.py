@@ -96,9 +96,18 @@ def independent(original: dict) -> dict:
     }
 
 
+class MatchReport(Probabilities):
+    summary: str | None = Field(default=None, max_length=1200)
+
+
 async def decide(
-    client: httpx.AsyncClient, model: Literal["gemini-decision-1", "meta/muse-ember-1.1:free"], facts: dict
-) -> tuple[str, dict]:
+    client: httpx.AsyncClient,
+    model: Literal["gemini-decision-1", "meta/muse-ember-1.1:free"],
+    facts: dict,
+    *,
+    report: bool = False,
+) -> tuple[str, dict, str | None]:
+    summary = None
     brief = json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
     if model == MODEL:
         response = await client.post(
@@ -136,17 +145,25 @@ async def decide(
                     {
                         "role": "system",
                         "content": RULES + " Return ONLY JSON with three numeric probabilities "
-                        "between 0 and 1 summing to 1. Keys must be home, draw, away. No commentary.",
+                        "between 0 and 1 summing to 1. Use keys home, draw, away. "
+                        + (
+                            "Add a fourth key summary with a concise football preview for supporters. "
+                            "Write 2-3 sentences in English. Cite specific supplied match facts, explain the "
+                            "main advantage and one uncertainty. No labels, markdown, methods, model names, "
+                            "technical details or references to the prompt."
+                            if report
+                            else "No commentary."
+                        ),
                     },
                     {"role": "user", "content": brief},
                 ],
             },
         )
         raw = response.raise_for_status().json()["choices"][0]["message"]["content"]
-        probabilities = Probabilities.model_validate_json(
-            raw.strip().removeprefix("```json").removesuffix("```").strip()
-        ).model_dump()
+        answer = MatchReport.model_validate_json(raw.strip().removeprefix("```json").removesuffix("```").strip())
+        summary = answer.summary if report else None
+        probabilities = answer.model_dump(exclude={"summary"})
         pick = max(probabilities, key=probabilities.get)
     else:
         raise ValueError("Unsupported provider")
-    return pick, probabilities
+    return pick, probabilities, summary
