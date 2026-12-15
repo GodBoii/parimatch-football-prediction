@@ -54,7 +54,7 @@ def result_summary(match: Result) -> dict:
     }
 
 
-def fixture_tools(evidence: Evidence, forecast: Forecast) -> ToolCalls:
+def fixture_tools(evidence: Evidence, forecast: Forecast | None) -> ToolCalls:
     fixture = evidence.fixture
 
     def get_forecast() -> dict:
@@ -64,7 +64,7 @@ def fixture_tools(evidence: Evidence, forecast: Forecast) -> ToolCalls:
                 "competition": fixture.competition[:100], "neutral_venue": fixture.neutral,
                 "kickoff": fixture.kickoff.isoformat(), "collected_at": evidence.collected_at.isoformat(),
             },
-            "forecast": forecast.model_dump(mode="json"),
+            "forecast": forecast.model_dump(mode="json") if forecast else None,
         }
 
     def get_recent_results() -> dict:
