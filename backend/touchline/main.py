@@ -114,7 +114,18 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
             return
         stage("forecast")
         forecast = predict(evidence)
+        run = run.model_copy(update={"evidence": evidence, "forecast": forecast})
+        stage("analysis")
+        if os.getenv("TOUCHLINE_MATCH_PICKS") == "1" and (evidence.home_results or evidence.away_results):
+            try:
+                asyncio.run(record_live(store.path, evidence, forecast, summary))
+            except Exception:
+                LOGGER.exception("Could not record independent predictions for %s", fixture.id)
         if forecast is None:
+            if any(r["variant"] == "live" for r in benchmarks.results(store.path, fixture.id)):
+                store.save(FinishedRun(**base, status="completed", stage=run.stage, evidence=evidence,
+                                       report_status="unavailable"))
+                return
             store.save(FinishedRun(
                 **base, status="insufficient", stage=run.stage, evidence=evidence, report_status="unavailable",
                 message=f"The model needs at least {MIN_RESULTS} completed regulation-time matches per team. "
@@ -123,13 +134,6 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
             ))
             return
 
-        run = run.model_copy(update={"evidence": evidence, "forecast": forecast})
-        stage("analysis")
-        if os.getenv("TOUCHLINE_MATCH_PICKS") == "1":
-            try:
-                asyncio.run(record_live(store.path, evidence, forecast, summary))
-            except Exception:
-                LOGGER.exception("Could not record independent predictions for %s", fixture.id)
         report, report_status = explain(evidence, forecast, run.id, record_update)
         store.save(FinishedRun(
             **base, status="completed", stage=run.stage, evidence=evidence, forecast=forecast,
