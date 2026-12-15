@@ -36,7 +36,7 @@ export const snapshot = entries.map(([id, kickoff, venue, home, away, chances, p
     competition: "UEFA Champions League", competition_key: "uefa.champions",
     source_url: `https://www.espn.com/soccer/match/_/gameId/${id}`,
   } satisfies Fixture,
-  chances, picks, created,
+  chances, picks: picks.slice(0, 2), created,
 }));
 export type Snapshot = typeof snapshot[number];
-export const models = ["Gemini Decision 1", "Muse Ember", "PPLX Decider", "MiMo Pro"];
+export const models = ["Google Decision", "Muse Ember"];
