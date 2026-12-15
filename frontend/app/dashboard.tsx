@@ -166,6 +166,7 @@ export function Dashboard() {
         <header className="page-heading">
           <h1>{tab === "history" ? "Run history" : "Match centre"}</h1>
           <div className="source">
+            <Link className="small-button" href="/predictions">Prediction results</Link>
             <label>
               <select aria-label="Fixture source" value={preview ? "saved" : "live"}
                 onChange={e => window.location.assign(e.target.value === "saved" ? "/?source=saved" : "/")}>
