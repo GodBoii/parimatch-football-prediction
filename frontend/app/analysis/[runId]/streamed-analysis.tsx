@@ -6,6 +6,7 @@ import { CalendarDays, Check, ChevronLeft, CircleAlert, Clock3, MapPin, Radar } 
 import { api, isActive, parseRun, type Result, type Run } from "../../api";
 import { ForecastView, Kickoff, RunProgress } from "../../analysis";
 import { snapshot, models } from "../../snapshot";
+import { PredictionBoard } from "../../predictions/board";
 import { Crest } from "../../match-ui";
 import { MatchEvidence } from "./match-evidence";
 import { ModelComparisonPanel } from "./model-comparison";
@@ -143,7 +144,9 @@ export function StreamedAnalysis({ runId }: { runId: string }) {
 
   return (
     <main className="shell run-page" id="main-content" tabIndex={-1}>
-      <div className="report-nav"><Link href={saved ? "/?source=saved" : "/"} className="back-link"><ChevronLeft size={18} /> Fixtures</Link></div>
+      <div className="report-nav"><Link href={saved ? "/?source=saved" : "/"} className="back-link"><ChevronLeft size={18} /> Fixtures</Link>
+        <Link href="/predictions" className="back-link">Prediction results</Link>
+      </div>
       {fixture ? <header className="run-heading">
         <p className="run-competition">{fixture.competition}</p>
         <div className="run-title">
@@ -190,13 +193,14 @@ export function StreamedAnalysis({ runId }: { runId: string }) {
           <div className="transcript-body"><RunNarrative run={run} /></div>
         </article>
         <aside className="analysis-panel run-forecast" aria-labelledby="run-forecast-title">
-          <div className="run-forecast-header"><h2 id="run-forecast-title">Prediction</h2><span className="market-label">90 MIN</span></div>
+          <div className="run-forecast-header"><h2 id="run-forecast-title">Statistical baseline</h2><span className="market-label">90 MIN</span></div>
           {run.forecast || run.evidence
             ? <ForecastView run={run} />
             : <p className="forecast-pending">{isActive(run) ? "Probabilities will appear once the model has enough evidence." : "No prediction is available for this run."}</p>}
         </aside>
         {"report" in run && run.report && run.comparison && <ModelComparisonPanel comparison={run.comparison} drivers={run.report.drivers} />}
       </div>}
+      {fixture && (saved || (run && !isActive(run))) && <PredictionBoard fixtureId={fixture.id} />}
     </main>
   );
 }
