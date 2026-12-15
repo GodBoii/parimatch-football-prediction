@@ -1,0 +1,164 @@
+"""Live evidence enrichment and independent predictions for a scheduled fixture."""
+
+import asyncio
+import logging
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+
+from .analyst import fixture_tools, result_summary
+from .benchmarks import Entry, results, save
+from .feed import ESPN, roster_for, starting_lineup
+from .match_sources import object_rows, object_value
+from .picks import MODEL, MODELS, decide, enrich
+from .schemas import Evidence, Forecast, Result
+
+LOG = logging.getLogger(__name__)
+
+
+def table_facts(summary: dict, e: Evidence) -> dict:
+    facts = {}
+    for group in object_rows(object_value(summary.get("standings")).get("groups")):
+        entries = object_rows(object_value(group.get("standings")).get("entries"))
+        teams = {}
+        for entry in entries:
+            key = str(object_value(entry.get("team")).get("id") or entry.get("id"))
+            stats = {s.get("name"): s.get("value") for s in object_rows(entry.get("stats"))}
+            if all(type(stats.get(k)) in (float, int) for k in ("gamesPlayed", "ties", "points")):
+                teams[key] = stats
+        if not {e.fixture.home.id, e.fixture.away.id} <= teams.keys():
+            continue
+        played = sum(t["gamesPlayed"] for t in teams.values())
+        if played:
+            facts["table_draw_rate"] = round(sum(t["ties"] for t in teams.values()) / played, 4)
+        for side, matches in (("home", e.home_results), ("away", e.away_results)):
+            facts[side + "_opponent_points_per_match"] = {
+                m.opponent: round(t["points"] / t["gamesPlayed"], 2)
+                for m in matches[:8]
+                if (t := teams.get(m.opponent_id)) and t["gamesPlayed"]
+            }
+        break
+    return facts
+
+
+async def previous_match(client: httpx.AsyncClient, match: Result, team_id: str, starters: list[str]) -> dict:
+    response = await client.get(f"{ESPN}/all/summary", params={"event": match.id}, timeout=4)
+    raw = response.raise_for_status().json()
+    if raw["header"]["id"] != match.id:
+        raise ValueError("Previous fixture mismatch")
+    facts = {"date": match.kickoff.date().isoformat(), "opponent": match.opponent}
+    for row in object_rows(object_value(raw.get("boxscore")).get("teams")):
+        key = str(object_value(row.get("team")).get("id"))
+        if key in (team_id, match.opponent_id):
+            facts["for" if key == team_id else "against"] = {
+                s["name"]: s.get("displayValue")
+                for s in object_rows(row.get("statistics"))
+                if s.get("name")
+                in (
+                    "expectedGoals",
+                    "xG",
+                    "totalShots",
+                    "shotsOnTarget",
+                    "possessionPct",
+                    "yellowCards",
+                    "redCards",
+                    "foulsCommitted",
+                )
+            }
+    previous = starting_lineup(roster_for(raw, team_id), match.venue_side or "")
+    if previous and starters:
+        facts["changed_starters"] = len(set(starters) - set(previous))
+    return facts
+
+
+async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast, summary: dict) -> dict:
+    f = e.fixture
+    tools = fixture_tools(e, forecast)
+    facts = {
+        "home": f.home.name,
+        "away": f.away.name,
+        "competition": f.competition,
+        "neutral": f.neutral,
+        "kickoff": f.kickoff.isoformat(),
+        "snapshot_time": e.collected_at.isoformat(),
+        "history": tools["get_team_history"](),
+        "venue_weather": tools["get_venue_weather"](),
+        "team_context": tools["get_squad_context"](),
+        "observations": enrich(e),
+        "table": table_facts(summary, e),
+        "assessment": "Consider formations, verified absences, match stakes and rotation where supported.",
+    }
+    for side, team, matches, starters in (
+        ("home", f.home, e.home_results, e.home_lineup),
+        ("away", f.away, e.away_results, e.away_lineup),
+    ):
+        recent = [m for m in matches if m.kickoff < e.collected_at and m.id != f.id]
+        detail = facts["observations"][side]
+        detail["confirmed_lineup"] = starters
+        detail["recent_results"] = [result_summary(r) for r in recent[:8]]
+        detail["availability"] = [
+            {"player": object_value(row.get("athlete")).get("displayName"), "status": row.get("status")}
+            for row in object_rows(roster_for(summary, team.id).get("roster"))
+            if str(row.get("status")).lower() in {"injured", "suspended", "out", "doubtful"}
+        ]
+        prior = await asyncio.gather(
+            *(
+                previous_match(client, match, team.id, starters if i == 0 else [])
+                for i, match in enumerate(recent[:3])
+            ),
+            return_exceptions=True,
+        )
+        detail["prior_stats"] = [item for item in prior if isinstance(item, dict)]
+        if len(detail["prior_stats"]) < len(prior):
+            LOG.warning("Partial prior match stats for %s %s", f.id, side)
+    return facts
+
+
+async def record_live(path: Path, e: Evidence, forecast: Forecast, summary: dict) -> None:
+    existing = {r["model"] for r in results(path, e.fixture.id) if r["variant"] == "live"}
+    needed = [
+        m
+        for m in MODELS
+        if m not in existing and os.getenv("GEMINI_API_KEY" if m == MODEL else "OPENROUTER_API_KEY")
+    ]
+    if not needed:
+        return
+    async with httpx.AsyncClient(timeout=22) as client:
+        facts = await live_facts(client, e, forecast, summary)
+        if datetime.now(UTC) >= e.fixture.kickoff:
+            return
+
+        async def record(model: str) -> None:
+            try:
+                async with asyncio.timeout(26):
+                    pick, probabilities = await decide(client, model, facts)
+                now = datetime.now(UTC)
+                if now < e.fixture.kickoff:
+                    save(
+                        path,
+                        [
+                            Entry(
+                                fixture=e.fixture,
+                                variant="live",
+                                model=model,
+                                created=now,
+                                facts=facts,
+                                pick=pick,
+                                probabilities=probabilities,
+                            )
+                        ],
+                    )
+            except (
+                TimeoutError,
+                httpx.HTTPError,
+                KeyError,
+                TypeError,
+                ValueError,
+                IndexError,
+                AttributeError,
+            ) as exc:
+                LOG.warning("Independent forecast failed for %s %s (%s)", e.fixture.id, model, type(exc).__name__)
+
+        await asyncio.gather(*(record(m) for m in needed))
