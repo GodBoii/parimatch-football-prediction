@@ -14,8 +14,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from . import benchmarks
 from .analyst import explain
 from .feed import EspnFeed, ProviderError
+from .live_picks import record_live
 from .predict import MIN_RESULTS, predict
 from .schemas import (
     ActiveRun,
@@ -33,13 +35,26 @@ LOGGER = logging.getLogger(__name__)
 TOOL_COUNT = len(get_args(ToolName))
 
 
+async def refresh_scores(store: RunStore, feed: EspnFeed) -> None:
+    while True:
+        try:
+            await run_in_threadpool(benchmarks.settle, store.path, feed)
+        except Exception:
+            LOGGER.exception("Score refresh failed")
+        await asyncio.sleep(1800)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.feed = EspnFeed()
     app.state.store = RunStore(Path(os.environ.get("DATABASE_PATH", "data/touchline.sqlite3")))
+    benchmarks.initialize(app.state.store.path)
+    refresh = asyncio.create_task(refresh_scores(app.state.store, app.state.feed))
     try:
         yield
     finally:
+        refresh.cancel()
+        await asyncio.gather(refresh, return_exceptions=True)
         await run_in_threadpool(app.state.feed.close)
 
 
@@ -110,6 +125,11 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
 
         run = run.model_copy(update={"evidence": evidence, "forecast": forecast})
         stage("analysis")
+        if os.getenv("TOUCHLINE_MATCH_PICKS") == "1":
+            try:
+                asyncio.run(record_live(store.path, evidence, forecast, summary))
+            except Exception:
+                LOGGER.exception("Could not record independent predictions for %s", fixture.id)
         report, report_status = explain(evidence, forecast, run.id, record_update)
         store.save(FinishedRun(
             **base, status="completed", stage=run.stage, evidence=evidence, forecast=forecast,
@@ -143,6 +163,11 @@ def matches(request: Request, day: date, timezone: Annotated[str, Query(max_leng
         return MatchList(fixtures=request.app.state.feed.fixtures(day, zone))
     except ProviderError as error:
         raise HTTPException(502, str(error)) from error
+
+
+@app.get("/predictions")
+def predictions(request: Request, fixture_id: Annotated[str | None, Query(pattern=r"^[0-9]{1,16}$")] = None):
+    return benchmarks.results(request.app.state.store.path, fixture_id)
 
 
 @app.get("/runs")
