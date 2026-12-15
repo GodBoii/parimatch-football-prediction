@@ -39,4 +39,3 @@ export const snapshot = entries.map(([id, kickoff, venue, home, away, chances, p
   chances, picks: picks.slice(0, 2), created,
 }));
 export type Snapshot = typeof snapshot[number];
-export const models = ["Google Decision", "Muse Ember"];
