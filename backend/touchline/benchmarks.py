@@ -83,16 +83,30 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
     with closing(sqlite3.connect(path)) as db:
         rows = db.execute(
             """
-            SELECT json_remove(p.payload,'$.facts'), s.home, s.away
+            SELECT json_remove(p.payload,'$.facts'), s.home, s.away,
+                   CASE WHEN ? IS NOT NULL AND p.model = ? THEN json_extract(p.payload,'$.facts') END
             FROM predictions p LEFT JOIN regulation_scores s USING(fixture_id)
             WHERE (? IS NULL OR p.fixture_id=?) ORDER BY p.kickoff DESC, p.fixture_id, p.variant, p.model
         """,
-            (fixture_id, fixture_id),
+            (fixture_id, MUSE, fixture_id, fixture_id),
         ).fetchall()
     output = []
-    for payload, home, away in rows:
+    for payload, home, away, detail in rows:
         r = json.loads(payload)
         f = r.pop("fixture")
+        if detail:
+            saved = json.loads(detail)
+            facts = saved.get("input", saved)
+            observations = facts.get("observations", {})
+            r["preview"] = saved.get("preview")
+            r["form"] = {
+                side: observations.get(side, {}).get(
+                    "recent_results", facts.get("recent_regulation_results", {}).get(side, [])
+                )
+                for side in ("home", "away")
+            }
+            r["meetings"] = len(facts.get("history", {}).get("head_to_head", []))
+            r["weather"] = bool(facts.get("venue_weather", {}).get("weather"))
         actual = None if home is None else "home" if home > away else "away" if away > home else "draw"
         output.append(
             dict(
@@ -100,6 +114,8 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
                 id=f["id"],
                 home=f["home"]["name"],
                 away=f["away"]["name"],
+                home_logo=f["home"].get("logo"),
+                away_logo=f["away"].get("logo"),
                 kickoff=f["kickoff"],
                 competition=f["competition"],
                 retrospective=datetime.fromisoformat(r["created"]) >= datetime.fromisoformat(f["kickoff"]),
