@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,6 +17,36 @@ from .picks import MODEL, MODELS, decide, enrich
 from .schemas import Evidence, Forecast, Result
 
 LOG = logging.getLogger(__name__)
+
+
+def price_history(summary: dict) -> list[dict]:
+    """Private audit data only. Never include in either model request."""
+    lines = []
+    for row in object_rows(summary.get("odds")):
+        market = object_value(row.get("moneyline"))
+        prices = {
+            side: {
+                stage: object_value(object_value(market.get(side)).get(stage)).get("odds")
+                for stage in ("open", "current", "close")
+            }
+            for side in ("home", "draw", "away")
+        }
+        if any(any(values.values()) for values in prices.values()):
+            lines.append({"provider": object_value(row.get("provider")).get("name"), "odds": prices})
+    return lines
+
+
+def distance_km(venue: dict, e: Evidence) -> int | None:
+    point = object_value(venue.get("coordinates")) or venue
+    lat, lon = point.get("latitude"), point.get("longitude")
+    if not e.weather or type(lat) not in (int, float) or type(lon) not in (int, float):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    a, b = math.radians(lat), math.radians(e.weather.latitude)
+    delta = math.radians(lon - e.weather.longitude)
+    h = math.sin((a - b) / 2) ** 2 + math.cos(a) * math.cos(b) * math.sin(delta / 2) ** 2
+    return round(12742 * math.asin(math.sqrt(min(1, h))))
 
 
 def table_facts(summary: dict, e: Evidence) -> dict:
@@ -43,12 +74,17 @@ def table_facts(summary: dict, e: Evidence) -> dict:
     return facts
 
 
-async def previous_match(client: httpx.AsyncClient, match: Result, team_id: str, starters: list[str]) -> dict:
+async def previous_match(
+    client: httpx.AsyncClient, match: Result, team_id: str, starters: list[str], e: Evidence
+) -> dict:
     response = await client.get(f"{ESPN}/all/summary", params={"event": match.id}, timeout=4)
     raw = response.raise_for_status().json()
     if raw["header"]["id"] != match.id:
         raise ValueError("Previous fixture mismatch")
     facts = {"date": match.kickoff.date().isoformat(), "opponent": match.opponent}
+    info = object_value(raw.get("gameInfo"))
+    facts["officials"] = [o.get("displayName") or o.get("fullName") for o in object_rows(info.get("officials"))]
+    facts["straight_line_km_to_upcoming_location"] = distance_km(object_value(info.get("venue")), e)
     for row in object_rows(object_value(raw.get("boxscore")).get("teams")):
         key = str(object_value(row.get("team")).get("id"))
         if key in (team_id, match.opponent_id):
@@ -105,7 +141,7 @@ async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast,
         ]
         prior = await asyncio.gather(
             *(
-                previous_match(client, match, team.id, starters if i == 0 else [])
+                previous_match(client, match, team.id, starters if i == 0 else [], e)
                 for i, match in enumerate(recent[:3])
             ),
             return_exceptions=True,
@@ -144,7 +180,7 @@ async def record_live(path: Path, e: Evidence, forecast: Forecast, summary: dict
                                 variant="live",
                                 model=model,
                                 created=now,
-                                facts=facts,
+                                facts={"input": facts, "excluded_bookmaker_prices": price_history(summary)},
                                 pick=pick,
                                 probabilities=probabilities,
                             )
