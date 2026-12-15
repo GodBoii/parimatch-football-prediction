@@ -1,10 +1,11 @@
 "use client";
 
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { CalendarDays, History } from "lucide-react";
+import { CalendarDays, ChartNoAxesColumn, History } from "lucide-react";
 
 const views = [
   { id: "fixtures", label: "Fixtures", Icon: CalendarDays },
+  { id: "analysis", label: "Analysis", Icon: ChartNoAxesColumn },
   { id: "history", label: "Run history", Icon: History },
 ] as const;
 
