@@ -192,15 +192,15 @@ async function request<T>(path: string, schema: z.ZodType<T>, options?: RequestI
     response = await fetch(`/football-api${path}`, { cache: "no-store", ...options });
   } catch (error) {
     if (options?.signal?.aborted) throw error;
-    throw new Error("The local backend could not be reached. Check Docker Desktop and retry.");
+    throw new Error("Couldn’t connect. Please try again.");
   }
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const parsed = apiError.safeParse(payload);
-    throw new Error(parsed.success ? parsed.data.detail : "The local backend could not complete this request.");
+    throw new Error(parsed.success && response.status === 409 ? "This match is no longer available for analysis." : "Couldn’t load the match. Please try again.");
   }
   const parsed = schema.safeParse(payload);
-  if (!parsed.success) throw new Error("The local backend sent an unexpected response.");
+  if (!parsed.success) throw new Error("Match details are unavailable. Please try again.");
   return parsed.data;
 }
 
