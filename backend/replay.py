@@ -9,7 +9,7 @@ from time import monotonic
 
 import httpx
 from dotenv import load_dotenv
-from touchline.picks import MODELS, MUSE, decide, enrich, independent
+from touchline.picks import MODELS, OPENROUTER_MODEL, decide, enrich, independent
 from touchline.schemas import Evidence
 
 OUTPUT = Path("output/experiments")
@@ -32,7 +32,7 @@ async def replay(model: str, variant: str) -> bool:
             facts = independent(raw["input"])
             if variant == "enriched":
                 facts["observations"] = enrich(e)
-            await asyncio.sleep(max(0, last + (3.3 if model == MUSE else 4.5) - monotonic()))
+            await asyncio.sleep(max(0, last + (3.3 if model == OPENROUTER_MODEL else 4.5) - monotonic()))
             last = monotonic()
             start = datetime.now(UTC)
             try:
