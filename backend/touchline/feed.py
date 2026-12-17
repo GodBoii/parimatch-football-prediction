@@ -11,11 +11,13 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from . import premier_league
 from .match_sources import (
     object_rows,
     object_value,
     polymarket_context,
-    sportmonks_coaches,
+    public_json,
+    sportmonks_context,
     text_value,
     weather_at_kickoff,
 )
@@ -31,6 +33,7 @@ from .schemas import (
     TeamHistory,
     VenueContext,
 )
+from .squad import FPL_URL, apply_match_sheet, fpl_reports, season_stats
 
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 FEED_ZONE = ZoneInfo("America/New_York")
@@ -307,7 +310,7 @@ def squad_players(data: dict) -> list[Player]:
         players[player_id] = Player(
             id=player_id, name=name, position=text_value(position.get("displayName"), position.get("name")),
             shirt=text_value(row.get("jersey")), age=row.get("age") if type(row.get("age")) is int else None,
-            profile_url=profile_url,
+            profile_url=profile_url, nationality=text_value(row.get("citizenship")), season_stats=season_stats(row),
         )
     return list(players.values())
 
@@ -357,6 +360,8 @@ class EspnFeed:
         self.archive_pool = ThreadPoolExecutor(max_workers=12, thread_name_prefix="touchline-archive")
         self.leagues: dict[str, tuple[str, str]] = {}
         self.scoreboard = lru_cache(maxsize=16)(self._fetch_scoreboard)
+        self.directory = lru_cache(maxsize=2)(lambda year, window: premier_league.directory(self.client, year))
+        self.fpl = lru_cache(maxsize=1)(lambda window: public_json(self.client, FPL_URL))
         self.schedule = lru_cache(maxsize=512)(self._fetch_schedule)
 
     def close(self) -> None:
@@ -365,6 +370,8 @@ class EspnFeed:
         self.client.close()
         self.scoreboard.cache_clear()
         self.schedule.cache_clear()
+        self.fpl.cache_clear()
+        self.directory.cache_clear()
 
     def get(self, path: str, *, timeout: float = 8, **params: str | int) -> dict:
         try:
@@ -459,26 +466,30 @@ class EspnFeed:
             raise ProviderError("ESPN responded with a different team season.")
         return object_rows(events)
 
-    def team_roster(self, fixture: Fixture, side: Team) -> tuple[list[Player], str | None]:
+    def team_roster(self, fixture: Fixture, side: Team) -> tuple[list[Player], str | None, list[dict]]:
         if not re.fullmatch(r"[a-zA-Z0-9._-]+", fixture.competition_key):
-            return [], None
+            return [], None, []
         data = self.get(f"{fixture.competition_key}/teams/{side.id}/roster", season=fixture.season, timeout=6)
         if str(object_value(data.get("team")).get("id")) != side.id or object_value(data.get("season")).get("year") != fixture.season:
-            return [], None
+            return [], None, []
         players = squad_players(data)
         url = f"https://www.espn.com/soccer/team/squad/_/id/{side.id}" if players else None
-        return players, url
+        return players, url, object_rows(data.get("athletes"))
 
-    def previous_formation(self, team_id: str, matches: list[Result]) -> tuple[str, str] | None:
+    def previous_formation(self, team_id: str, matches: list[Result]) -> tuple[str, str, str, set[str]] | None:
         for match in matches[:2]:
             summary = optional_data(
                 "ESPN match summary", lambda match_id=match.id: self.get("all/summary", event=match_id, timeout=4),
             )
             if not summary or str((summary.get("header") or {}).get("id")) != match.id:
                 continue
-            found = formation(roster_for(summary, team_id))
+            roster = roster_for(summary, team_id)
+            found = formation(roster)
+            ids = set()
+            if starting_lineup(roster, match.venue_side or ""):
+                ids = {str(row["athlete"]["id"]) for row in roster["roster"] if isinstance(row, dict) and row.get("starter") is True}
             if found:
-                return found, f"https://www.espn.com/soccer/match/_/gameId/{match.id}"
+                return found, f"https://www.espn.com/soccer/match/_/gameId/{match.id}", match.opponent, ids
         return None
 
     def history_from_schedules(
@@ -536,10 +547,15 @@ class EspnFeed:
             for year in recent_years for side in sides
         }
         market_future = self.context_pool.submit(optional_data, "Polymarket", lambda: polymarket_context(self.client, fixture))
-        weather_future = self.context_pool.submit(optional_data, "Open-Meteo", lambda: weather_at_kickoff(self.client, fixture, venue, coordinates))
-        coach_future = None
-        if any(not context.coach for context in contexts.values()):
-            coach_future = self.context_pool.submit(optional_data, "Sportmonks coaches", lambda: sportmonks_coaches(self.client, fixture))
+        directory = None
+        if fixture.competition_key == "eng.1":
+            directory = self.context_pool.submit(
+                optional_data, "Premier League directory", lambda: self.directory(fixture.season, int(as_of.timestamp()) // 3600),
+            )
+        staff = self.context_pool.submit(optional_data, "Sportmonks", lambda: sportmonks_context(self.client, fixture))
+        reports = None
+        if fixture.competition_key == "eng.1":
+            reports = self.context_pool.submit(optional_data, "FPL", lambda: self.fpl(int(as_of.timestamp()) // 300))
         rosters = {
             side.id: self.context_pool.submit(optional_data, "ESPN roster", lambda side=side: self.team_roster(fixture, side))
             for side in sides
@@ -549,12 +565,29 @@ class EspnFeed:
             for year in years if year not in recent_years for side in sides
         }
 
+        staff_by_team = {}
+        if directory:
+            done, _ = wait([directory], timeout=max(0, min(deadline, started + 2) - monotonic()))
+            clubs = completed_data(directory, done) or {}
+            if clubs:
+                if not fixture.neutral:
+                    club = premier_league.club_for(clubs, fixture.home.name)
+                    capacity, point = premier_league.ground_for(club, venue)
+                    venue.capacity = venue.capacity or capacity
+                    coordinates = coordinates or point
+                staff_by_team = {
+                    side.id: self.context_pool.submit(
+                        optional_data, "Premier League staff",
+                        lambda side=side: premier_league.staff(self.client, clubs, side.name),
+                    ) for side in sides
+                }
+        weather_future = self.context_pool.submit(
+            optional_data, "Open-Meteo", lambda: weather_at_kickoff(self.client, fixture, venue, coordinates),
+        )
         # Formations only need the latest matches. Let each team's two current
         # schedules unlock its lookup without waiting for older seasons.
         formations = {}
         for side in sides:
-            if contexts[side.id].formation:
-                continue
             schedule_futures = [recent[side.id, year] for year in recent_years]
             done, _ = wait(schedule_futures, timeout=max(0, min(deadline, started + 2.5) - monotonic()))
             events = [event for future in schedule_futures for event in (completed_data(future, done) or [])]
@@ -567,9 +600,9 @@ class EspnFeed:
         archived, archive_pending = wait(archive.values(), timeout=max(0, min(deadline, started + ARCHIVE_TIMEOUT) - monotonic()))
         for future in archive_pending:
             future.cancel()
-        source_futures = [*recent.values(), market_future, weather_future, *rosters.values(), *formations.values()]
-        if coach_future is not None:
-            source_futures.append(coach_future)
+        source_futures = [*recent.values(), market_future, weather_future, staff, *staff_by_team.values(), *rosters.values(), *formations.values()]
+        if reports is not None:
+            source_futures.append(reports)
         completed, pending = wait(source_futures, timeout=max(0, deadline - monotonic()))
         for future in pending:
             future.cancel()
@@ -588,15 +621,30 @@ class EspnFeed:
             )
             for side in sides
         }
-        coaches = completed_data(coach_future, completed) or {}
-        for label, side in zip(("home", "away"), sides, strict=True):
+        staff_data = completed_data(staff, completed) or {}
+        fpl = completed_data(reports, completed) or {}
+        for label, side, lineup in zip(("home", "away"), sides, (home_lineup, away_lineup), strict=True):
             context = contexts[side.id]
             if roster := completed_data(rosters[side.id], completed):
-                context.players, context.roster_url = roster
-            if not context.coach and label in coaches:
-                context.coach, context.coach_source = coaches[label], "Sportmonks match data"
+                context.players, context.roster_url, athletes = roster
+                context.availability.extend(fpl_reports(fpl, side.name, athletes, min(as_of, fixture.kickoff)))
+            if extra := staff_data.get(label):
+                context.availability.extend(extra.availability)
+                if not context.coach and extra.coach:
+                    context.coach, context.coach_source = extra.coach, "Sportmonks match data"
+                if context.coach == extra.coach and extra.coach:
+                    context.coach_profile = extra.coach_profile
+            if not context.coach and (season_staff := completed_data(staff_by_team.get(side.id), completed)):
+                context.coach, context.coach_source = season_staff.coach, season_staff.coach_source
+                context.coach_profile = season_staff.coach_profile
+            sheet = roster_for(summary, side.id)
+            if sheet.get("homeAway") == label:
+                apply_match_sheet(context, sheet, bool(lineup))
             if previous := completed_data(formations.get(side.id), completed):
-                context.previous_formation, context.previous_formation_match = previous
+                context.previous_formation, context.previous_formation_match, context.previous_opponent, ids = previous
+                if ids:
+                    for player in context.players:
+                        player.previous_start = player.id in ids
         market = completed_data(market_future, completed)
         weather = completed_data(weather_future, completed)
 
@@ -607,8 +655,10 @@ class EspnFeed:
         if not home_lineup or not away_lineup:
             missing.append("Confirmed starting lineups are missing for at least one team.")
         if not news:
-            missing.append("The feed returned no recent team-specific articles or injury updates.")
-        if not home_context.coach or not away_context.coach:
+            missing.append("The feed returned no recent team-specific articles.")
+        if not home_context.availability or not away_context.availability:
+            missing.append("No individual availability reports for at least one team. Fitness remains unknown.")
+        if any(not c.coach or c.coach_source == "Premier League season staff" for c in contexts.values()):
             missing.append("Verified match coaches are missing for at least one team.")
         if not home_context.formation or not away_context.formation:
             missing.append("Confirmed formations are missing for at least one team.")
