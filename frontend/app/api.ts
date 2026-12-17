@@ -46,9 +46,21 @@ const teamContext = z.object({
     shirt: z.string().nullable(),
     age: z.number().nullable(),
     profile_url: z.url().nullable(),
+    nationality: z.string().nullish(),
+    role: z.enum(["starter", "substitute"]).nullish(),
+    previous_start: z.boolean().nullish(),
+    match_position: z.string().nullish(),
+    season_stats: z.record(z.string(), z.number()).default({}),
+
   })),
   roster_url: z.url().nullable(),
   coach: z.string().nullable(),
+  coach_profile: z.record(z.string(), z.string()).default({}),
+  previous_opponent: z.string().nullish(),
+  availability: z.array(z.object({
+    player: z.string(), player_id: z.string().nullish(), status: z.string(),
+    detail: z.string().nullish(), source: z.string(), reported_at: z.iso.datetime({ offset: true }).nullish(),
+  })).default([]),
   coach_source: z.string().nullable(),
   formation: z.string().nullable(),
   previous_formation: z.string().nullable(),
@@ -65,7 +77,22 @@ const marketOutcome = z.object({
   spread: z.number().nullable(),
 });
 
-const evidence = z.object({
+const conditions = z.object({
+  forecast_hour: z.iso.datetime({ offset: true }),
+  temperature_c: z.number(),
+  feels_like_c: z.number().nullish(),
+  humidity_pct: z.number().nullish(),
+  cloud_cover_pct: z.number().nullish(),
+  wind_direction_deg: z.number().nullish(),
+  visibility_km: z.number().nullish(),
+  precipitation_probability: z.number().nullable(),
+  precipitation_mm: z.number().nullable(),
+  wind_kmh: z.number().nullable(),
+  wind_gusts_kmh: z.number().nullable(),
+});
+
+export const evidence = z.object({
+  fixture: z.object({ neutral: z.boolean() }).optional(),
   collected_at: z.string(),
   home_results: z.array(result),
   away_results: z.array(result),
@@ -86,15 +113,14 @@ const evidence = z.object({
     surface: z.string().nullable(),
     officials: z.array(z.string()),
   }).nullish(),
-  weather: z.object({
+  weather: conditions.extend({
     location: z.string(),
-    forecast_hour: z.string(),
     precision: z.enum(["stadium", "city"]),
-    temperature_c: z.number(),
-    precipitation_probability: z.number().nullable(),
-    precipitation_mm: z.number().nullable(),
-    wind_kmh: z.number().nullable(),
-    wind_gusts_kmh: z.number().nullable(),
+    latitude: z.number().optional(),
+    longitude: z.number().optional(),
+    elevation_m: z.number().nullish(),
+    local_kickoff: z.string().nullish(),
+    following_hours: z.array(conditions).default([]),
   }).nullish(),
   polymarket: z.object({
     url: z.url(),
