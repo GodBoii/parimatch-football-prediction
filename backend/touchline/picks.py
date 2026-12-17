@@ -13,7 +13,8 @@ from .gemini_decisions import ENDPOINT, MODEL
 from .schemas import Evidence, Result
 
 MUSE = "meta/muse-ember-1.1:free"
-MODELS = (MODEL, MUSE)
+OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+MODELS = (MODEL, OPENROUTER_MODEL)
 SIDES = ("home", "draw", "away")
 RULES = (
     "Predict the regulation result including stoppage time, excluding extra time, penalties and aggregate. "
@@ -108,7 +109,7 @@ class MatchReport(Probabilities):
 
 async def decide(
     client: httpx.AsyncClient,
-    model: Literal["gemini-decision-1", "meta/muse-ember-1.1:free"],
+    model: Literal["gemini-decision-1", "nvidia/nemotron-3.5-super-vl:free"],
     facts: dict,
     *,
     report: bool = False,
@@ -136,17 +137,18 @@ async def decide(
         pick = answer["choice"]
         if pick not in SIDES or probabilities[pick] != max(probabilities.values()):
             raise ValueError("Invalid decision")
-    elif model == MUSE:
+    elif model == OPENROUTER_MODEL:
         response = await client.post(
             "https://openrouter.ai/api/v1/chat/completions",
             headers={
                 "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"],
             },
             json={
-                "model": MUSE,
+                "model": model,
                 "temperature": 0,
-                "max_tokens": 4096,
-                "reasoning": {"effort": "low"},
+                "max_tokens": 900,
+                "response_format": {"type": "json_object"},
+                "reasoning": {"enabled": False},
                 "messages": [
                     {
                         "role": "system",
@@ -166,6 +168,8 @@ async def decide(
             },
         )
         raw = response.raise_for_status().json()["choices"][0]["message"]["content"]
+        if not isinstance(raw, str):
+            raise ValueError("Missing prediction content")
         answer = MatchReport.model_validate_json(raw.strip().removeprefix("```json").removesuffix("```").strip())
         summary = answer.summary if report else None
         probabilities = answer.model_dump(exclude={"summary"})
