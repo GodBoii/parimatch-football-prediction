@@ -41,6 +41,13 @@
 .review-activity p { max-width:85ch; line-height:1.65; overflow-wrap:anywhere; }
 .review-activity ul { margin:0; padding:0; }
 .review-activity li { font-size:.9rem; color:var(--muted); padding-block:5px; }
+.review-activity details:not(.review-form) { border-top:1px solid var(--line); }
+.review-activity details:not(.review-form) > summary { cursor:pointer; font-weight:650; padding:14px 0; }
+.review-activity details summary::marker { color:var(--accent); }
+.review-activity details li { display:block; overflow-wrap:anywhere; line-height:1.6; padding:10px 0; }
+.review-activity details li + li { border-top:1px solid var(--line); }
+.review-activity details strong { color:var(--text); }
+.review-activity details a { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
 .review-form summary { cursor:pointer; padding:14px 0; font-weight:650; flex-wrap:wrap; }
 .review-form summary span { margin-left:auto; gap:4px; }
 .review-form summary::after { content:"+"; color:var(--accent); }
