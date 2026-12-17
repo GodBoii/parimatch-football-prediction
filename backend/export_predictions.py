@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 from touchline.benchmarks import Entry
-from touchline.picks import MODELS, Probabilities
+from touchline.picks import MODEL, MUSE, Probabilities
 from touchline.schemas import Fixture
 
 
@@ -13,7 +13,7 @@ def originals(folder: Path) -> list[Entry]:
     raw = json.loads((folder / "evidence.json").read_bytes())["input"]
     fixture = Fixture.model_validate(json.loads((folder / "evidence.json").read_bytes())["evidence"]["fixture"])
     rows = []
-    for label, model in zip(("gemini", "muse"), MODELS, strict=True):
+    for label, model in (("gemini", MODEL), ("muse", MUSE)):
         session = json.loads((folder / f"{label}.json").read_bytes())
         if session["model"] != model or session["fixture_id"] != fixture.id:
             raise ValueError(folder)
