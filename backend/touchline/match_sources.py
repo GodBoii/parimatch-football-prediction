@@ -4,11 +4,21 @@ import os
 import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
-from math import isfinite
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
-from .schemas import Fixture, MarketOutcome, Polymarket, Side, VenueContext, Weather
+from .schemas import (
+    Availability,
+    Conditions,
+    Fixture,
+    MarketOutcome,
+    Polymarket,
+    Side,
+    TeamContext,
+    VenueContext,
+    Weather,
+)
 
 LOGGER = logging.getLogger(__name__)
 GAMMA = "https://gamma-api.polymarket.com"
@@ -197,6 +207,7 @@ def polymarket_context(client: httpx.Client, fixture: Fixture) -> Polymarket | N
 def weather_at_kickoff(
     client: httpx.Client, fixture: Fixture, venue: VenueContext, coordinates: tuple[float, float] | None = None,
 ) -> Weather | None:
+    local_kickoff = None
     precision = "stadium" if coordinates else "city"
     location = venue.name if coordinates else venue.city
     if coordinates is None:
@@ -227,6 +238,11 @@ def weather_at_kickoff(
             return None
         exact.sort(key=lambda row: positive_number(row.get("population")) or 0, reverse=True)
         place = exact[0]
+        if zone := text_value(place.get("timezone")):
+            try:
+                local_kickoff = fixture.kickoff.astimezone(ZoneInfo(zone)).isoformat(timespec="minutes")
+            except (ZoneInfoNotFoundError, ValueError):
+                LOGGER.info("Unknown time zone for fixture %s", fixture.id)
         if len(cities) > 1:
             population = positive_number(place.get("population")) or 0
             other = max((positive_number(row.get("population")) or 0) for row in cities if row is not place)
@@ -238,44 +254,69 @@ def weather_at_kickoff(
             return None
     if not (-90 <= coordinates[0] <= 90 and -180 <= coordinates[1] <= 180):
         return None
-    fields = ("temperature_2m", "precipitation_probability", "precipitation", "wind_speed_10m", "wind_gusts_10m")
+    fields = ("temperature_2m", "precipitation_probability", "precipitation", "wind_speed_10m", "wind_gusts_10m",
+              "relative_humidity_2m", "apparent_temperature", "cloud_cover", "visibility", "wind_direction_10m")
     hour = fixture.kickoff.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
     day = hour.date().isoformat()
     data = public_json(
         client, "https://api.open-meteo.com/v1/forecast",
         latitude=coordinates[0], longitude=coordinates[1], hourly=",".join(fields),
-        timezone="GMT", start_date=day, end_date=day,
+        timezone="GMT", start_date=day, end_date=(hour + timedelta(hours=2)).date().isoformat(),
         wind_speed_unit="kmh", temperature_unit="celsius", precipitation_unit="mm",
     )
     hourly = data.get("hourly")
     if not isinstance(hourly, dict) or data.get("utc_offset_seconds", 0) != 0:
         return None
     times = hourly.get("time")
-    requested_hour = hour.strftime("%Y-%m-%dT%H:%M")
-    if not isinstance(times, list) or times.count(requested_hour) != 1:
-        return None
-    index = times.index(requested_hour)
-
-    def reading(key: str, lower: float = 0, upper: float = float("inf")) -> float | None:
-        values = hourly.get(key)
-        if isinstance(values, list) and index < len(values):
-            value = values[index]
-            if type(value) in (int, float) and lower <= value <= upper and isfinite(value):
-                return value
+    if not isinstance(times, list):
         return None
 
-    temperature = reading("temperature_2m", lower=-100, upper=70)
-    if temperature is None:
+    def conditions(at: datetime) -> Conditions | None:
+        key = at.strftime("%Y-%m-%dT%H:%M")
+        if times.count(key) != 1:
+            return None
+        index = times.index(key)
+
+        def reading(field: str, upper: float, lower: float = 0) -> float | None:
+            values = hourly.get(field)
+            if isinstance(values, list) and index < len(values):
+                value = values[index]
+                if type(value) in (int, float) and lower <= value <= upper:
+                    return value
+            return None
+
+        temperature = reading("temperature_2m", 70, -100)
+        if temperature is None:
+            return None
+        visibility = reading("visibility", 1000000)
+        return Conditions(
+            forecast_hour=at, temperature_c=temperature, feels_like_c=reading("apparent_temperature", 100, -120),
+            humidity_pct=reading("relative_humidity_2m", 100), cloud_cover_pct=reading("cloud_cover", 100),
+            visibility_km=round(visibility / 1000, 1) if visibility is not None else None,
+            wind_direction_deg=reading("wind_direction_10m", 360),
+            precipitation_probability=reading("precipitation_probability", 100),
+            precipitation_mm=reading("precipitation", 1000),
+            wind_kmh=reading("wind_speed_10m", 500), wind_gusts_kmh=reading("wind_gusts_10m", 600),
+        )
+
+    kickoff = conditions(hour)
+    if not kickoff:
         return None
+    elevation = data.get("elevation")
     return Weather(
+        **kickoff.model_dump(), local_kickoff=local_kickoff,
+        elevation_m=elevation if type(elevation) in (float, int) and -500 <= elevation <= 9000 else None,
         location=location or fixture.venue or "Stadium", precision=precision,
-        latitude=coordinates[0], longitude=coordinates[1], forecast_hour=hour, temperature_c=temperature,
-        precipitation_probability=reading("precipitation_probability", upper=100), precipitation_mm=reading("precipitation"),
-        wind_kmh=reading("wind_speed_10m"), wind_gusts_kmh=reading("wind_gusts_10m"),
+        latitude=coordinates[0], longitude=coordinates[1],
+        following_hours=[row for i in (1, 2) if (row := conditions(hour + timedelta(hours=i)))],
     )
 
 
 def sportmonks_coaches(client: httpx.Client, fixture: Fixture) -> dict[str, str]:
+    return {side: row.coach for side, row in sportmonks_context(client, fixture).items() if row.coach}
+
+
+def sportmonks_context(client: httpx.Client, fixture: Fixture) -> dict[str, TeamContext]:
     token = os.environ.get("SPORTMONKS_API_TOKEN")
     if not token:
         return {}
@@ -285,7 +326,7 @@ def sportmonks_coaches(client: httpx.Client, fixture: Fixture) -> dict[str, str]
     for page in range(1, 9):
         response = client.get(
             url, headers={"Authorization": token}, timeout=4, follow_redirects=False,
-            params={"include": "participants;coaches", "per_page": 50, "page": page, "timezone": "UTC",
+            params={"include": "participants;coaches;sidelined.player;sidelined.sideline;sidelined.type", "per_page": 50, "page": page, "timezone": "UTC",
                     "filters": f"participantSearch:{fixture.home.name}"},
         )
         data = response_object(response)
@@ -312,11 +353,30 @@ def sportmonks_coaches(client: httpx.Client, fixture: Fixture) -> dict[str, str]
     match, sides = matched[0]
     result = {}
     for side, participant in sides.items():
-        names = {
-            name for coach in object_rows(match.get("coaches"))
+        context = TeamContext()
+        coaches = [
+            coach for coach in object_rows(match.get("coaches"))
             if str(object_value(coach.get("meta")).get("participant_id") or coach.get("team_id")) == str(participant["id"])
-            and (name := text_value(coach.get("display_name"), coach.get("name"), coach.get("common_name")))
-        }
-        if len(names) == 1:
-            result[side] = names.pop()
+        ]
+        if len(coaches) == 1:
+            coach = coaches[0]
+            context.coach = text_value(coach.get("display_name"), coach.get("name"), coach.get("common_name"))
+            context.coach_profile = {
+                key: value for key in ("name", "date_of_birth", "nationality")
+                if (value := text_value(coach.get(key)))
+            }
+        for row in object_rows(match.get("sidelined")):
+            if str(row.get("participant_id") or row.get("team_id")) != str(participant["id"]):
+                continue
+            player = object_value(row.get("player"))
+            name = text_value(player.get("display_name"), player.get("name"))
+            if not name:
+                continue
+            detail = object_value(row.get("sideline"))
+            reason = text_value(object_value(row.get("type")).get("name"), detail.get("description"))
+            context.availability.append(Availability(
+                player=name, status=text_value(row.get("category"), detail.get("category")) or "sidelined",
+                detail=reason, source="Sportmonks fixture",
+            ))
+        result[side] = context
     return result
