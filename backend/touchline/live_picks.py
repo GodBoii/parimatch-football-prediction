@@ -11,7 +11,7 @@ import httpx
 
 from .analyst import fixture_tools, result_summary
 from .benchmarks import Entry, results, save
-from .feed import ESPN, roster_for, starting_lineup
+from .feed import ESPN, formation, roster_for, starting_lineup
 from .match_sources import object_rows, object_value
 from .picks import MODEL, MODELS, decide, enrich
 from .schemas import Evidence, Forecast, Result
@@ -103,7 +103,9 @@ async def previous_match(
                     "foulsCommitted",
                 )
             }
-    previous = starting_lineup(roster_for(raw, team_id), match.venue_side or "")
+    roster = roster_for(raw, team_id)
+    facts["formation"] = formation(roster)
+    previous = starting_lineup(roster, match.venue_side or "")
     if previous and starters:
         facts["changed_starters"] = len(set(starters) - set(previous))
     return facts
@@ -124,7 +126,11 @@ async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast 
         "team_context": tools["get_squad_context"](),
         "observations": enrich(e),
         "table": table_facts(summary, e),
-        "assessment": "Consider formations, verified absences, match stakes and rotation where supported.",
+        "assessment": (
+            "Compare confirmed roles with earlier shapes, regular starters and positional cover. "
+            "Use season appearances, substitutions and output to judge the impact of absences. "
+            "Do not double count a report and a lineup change. Check the strongest case against your pick."
+        ),
     }
     for side, team, matches, starters in (
         ("home", f.home, e.home_results, e.home_lineup),
@@ -134,11 +140,6 @@ async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast 
         detail = facts["observations"][side]
         detail["confirmed_lineup"] = starters
         detail["recent_results"] = [result_summary(r) for r in recent[:8]]
-        detail["availability"] = [
-            {"player": object_value(row.get("athlete")).get("displayName"), "status": row.get("status")}
-            for row in object_rows(roster_for(summary, team.id).get("roster"))
-            if str(row.get("status")).lower() in {"injured", "suspended", "out", "doubtful"}
-        ]
         prior = await asyncio.gather(
             *(
                 previous_match(client, match, team.id, starters if i == 0 else [], e)
@@ -182,6 +183,9 @@ async def record_live(path: Path, e: Evidence, forecast: Forecast | None, summar
                                 created=now,
                                 facts={
                                     "input": facts,
+                                    "match_evidence": e.model_dump(
+                                        mode="json", exclude={"home_history", "away_history", "polymarket"},
+                                    ),
                                     "excluded_bookmaker_prices": price_history(summary),
                                     "preview": preview,
                                 },
