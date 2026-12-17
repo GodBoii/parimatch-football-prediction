@@ -14,7 +14,7 @@ from pydantic import AwareDatetime, BaseModel, TypeAdapter, model_validator
 
 from .feed import EspnFeed, ProviderError
 from .picks import MUSE, Probabilities
-from .schemas import Fixture, Side
+from .schemas import Evidence, Fixture, Side
 
 LOG = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
         rows = db.execute(
             """
             SELECT json_remove(p.payload,'$.facts'), s.home, s.away,
-                   CASE WHEN ? IS NOT NULL AND p.model = ? THEN json_extract(p.payload,'$.facts') END
+                   CASE WHEN ? IS NOT NULL AND (p.model = ? OR p.variant = 'live') THEN json_extract(p.payload,'$.facts') END
             FROM predictions p LEFT JOIN regulation_scores s USING(fixture_id)
             WHERE (? IS NULL OR p.fixture_id=?) ORDER BY p.kickoff DESC, p.fixture_id, p.variant, p.model
         """,
@@ -98,6 +98,12 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
             saved = json.loads(detail)
             facts = saved.get("input", saved)
             observations = facts.get("observations", {})
+            if r["variant"] == "live" and saved.get("match_evidence"):
+                snapshot = Evidence.model_validate(saved["match_evidence"])
+                if snapshot.fixture.id == f["id"] and snapshot.collected_at <= datetime.fromisoformat(r["created"]):
+                    r["match_evidence"] = snapshot.model_dump(
+                        mode="json", exclude={"home_history", "away_history", "polymarket"},
+                    )
             r["preview"] = saved.get("preview")
             r["form"] = {
                 side: observations.get(side, {}).get(
