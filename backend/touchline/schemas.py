@@ -60,12 +60,26 @@ class TeamHistory(BaseModel):
     rest_days: float | None = None
 
 
+class Availability(BaseModel):
+    player: str
+    status: str
+    source: str
+    detail: str | None = None
+    reported_at: datetime | None = None
+    player_id: str | None = None
+
+
 class Player(BaseModel):
     id: str
     name: str
     position: str | None = None
     shirt: str | None = None
     age: int | None = None
+    nationality: str | None = None
+    role: Literal["starter", "substitute"] | None = None
+    previous_start: bool | None = None
+    match_position: str | None = None
+    season_stats: dict[str, int] = Field(default_factory=dict)
     profile_url: str | None = None
 
 
@@ -73,8 +87,11 @@ class TeamContext(BaseModel):
     players: list[Player] = Field(default_factory=list)
     roster_url: str | None = None
     coach: str | None = None
+    availability: list[Availability] = Field(default_factory=list)
+    coach_profile: dict[str, str] = Field(default_factory=dict)
     coach_source: str | None = None
     formation: str | None = None
+    previous_opponent: str | None = None
     previous_formation: str | None = None
     previous_formation_match: str | None = None
     standings: dict[str, float] = Field(default_factory=dict)
@@ -91,17 +108,28 @@ class VenueContext(BaseModel):
     officials: list[str] = Field(default_factory=list)
 
 
-class Weather(BaseModel):
-    location: str
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
-    precision: Literal["stadium", "city"]
+class Conditions(BaseModel):
     forecast_hour: datetime
     temperature_c: float
+    feels_like_c: float | None = None
+    humidity_pct: float | None = None
+    cloud_cover_pct: float | None = None
+    wind_direction_deg: float | None = None
+    visibility_km: float | None = None
     precipitation_probability: float | None = Field(default=None, ge=0, le=100)
     precipitation_mm: float | None = Field(default=None, ge=0)
     wind_kmh: float | None = Field(default=None, ge=0)
     wind_gusts_kmh: float | None = Field(default=None, ge=0)
+
+
+class Weather(Conditions):
+    location: str
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    precision: Literal["stadium", "city"]
+    elevation_m: float | None = None
+    local_kickoff: str | None = None
+    following_hours: list[Conditions] = Field(default_factory=list)
 
 
 class MarketOutcome(BaseModel):
