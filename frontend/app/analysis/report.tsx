@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ChevronLeft, Check } from "lucide-react";
+import { MatchEvidence } from "./[runId]/match-evidence";
 import { Badge } from "./matches";
 import { methods, pickName, usePredictions, type Method, type Row } from "../predictions/records";
 
@@ -43,7 +44,7 @@ function Activity({row}: {row: Row}) {
   const saved = new Date(row.created).toLocaleString("en-GB", {day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"});
   const preview = row.preview && !/\b(?:openrouter|gemini|muse|poisson|polymarket|tokens?|prompt|json|LLM|API)\b/i.test(row.preview) ? row.preview : null;
   return <section className="review-activity">
-    <h2>Model 1 <span>Match analysis</span></h2>
+    <h2>{row.model} <span>Match analysis</span></h2>
     {preview ? <p>{preview}</p> : <p>No written preview was saved for this match.</p>}
     <h3>Analysis activity</h3>
     <ul>
@@ -67,7 +68,7 @@ export function MatchReport({id, embedded = false}: {id: string; embedded?: bool
   const rows = state.rows.filter(r => r.variant === selected).sort((a,b) => a.model.localeCompare(b.model));
   const row = rows[0];
   if (!row) return <p className="list-state">No match predictions have been saved yet.</p>;
-  const first = rows.find(r => r.model === "Model 1");
+  const first = rows.find(r => r.model.startsWith("Model 1"));
   return <>
     {!embedded && <header className="review-heading">
       <p>{row.competition} · {new Date(row.kickoff).toLocaleString("en-GB", {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})}</p>
@@ -80,6 +81,12 @@ export function MatchReport({id, embedded = false}: {id: string; embedded?: bool
     <div className="review-picks">{rows.map(item => <Prediction row={item} key={item.model}/>)}</div>
     {rows.length === 1 && <p className="review-note">Only one prediction is available for this match.</p>}
     {first && <Activity row={first}/>}
+    {!embedded && rows.filter((item, i) => item.match_evidence &&
+      rows.findIndex(other => other.match_evidence?.collected_at === item.match_evidence?.collected_at) === i
+    ).map(item => item.match_evidence && <section className="review-activity" key={item.model}>
+      <h2>Match details <span>{item.model}</span></h2>
+      <MatchEvidence evidence={item.match_evidence} home={item.home} away={item.away}/>
+    </section>)}
   </>;
 }
 
