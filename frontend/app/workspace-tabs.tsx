@@ -1,82 +1,51 @@
 "use client";
 
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { CalendarDays, ChartNoAxesColumn, History } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { CalendarDays, ChartColumn, History, Trophy } from "lucide-react";
 
-const views = [
+const sections = [
   { id: "fixtures", label: "Fixtures", Icon: CalendarDays },
-  { id: "analysis", label: "Analysis", Icon: ChartNoAxesColumn },
-  { id: "history", label: "Run history", Icon: History },
+  { id: "analysis", label: "Analysis", Icon: ChartColumn },
+  { id: "history", label: "History", Icon: History },
+  { id: "results", label: "Results", Icon: Trophy },
 ] as const;
 
-export type WorkspaceView = (typeof views)[number]["id"];
+export function WorkspaceTabs() {
+  const params = useSearchParams();
+  const path = usePathname();
+  const saved = params.get("source") === "saved" || path.startsWith("/analysis/saved-");
+  const active =
+    path === "/predictions"
+      ? "results"
+      : path.startsWith("/analysis/")
+        ? "analysis"
+        : (params.get("tab") ?? "fixtures");
 
-export function WorkspaceTabs({ view, onChange }: {
-  view: WorkspaceView;
-  onChange: (view: WorkspaceView) => void;
-}) {
-  const bar = useRef<HTMLDivElement>(null);
-  const pill = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const tabs = bar.current;
-    const lens = pill.current;
-    if (!tabs || !lens) return;
-
-    let dimensions = "";
-    const align = (animate: boolean) => {
-      const active = tabs.querySelector<HTMLButtonElement>('[aria-selected="true"]');
-      if (!active) return;
-      const { offsetLeft, offsetWidth, offsetHeight } = active;
-      if (!offsetWidth || !offsetHeight) return;
-
-      const size = `${offsetWidth}x${offsetHeight}`;
-      dimensions = size;
-
-      if (!animate) lens.style.transition = "none";
-      lens.style.transform = `translateX(${offsetLeft}px)`;
-      lens.style.width = `${offsetWidth}px`;
-      if (!animate) {
-        void lens.offsetWidth;
-        lens.style.removeProperty("transition");
-      }
-      tabs.dataset.aligned = "true";
-    };
-
-    align(tabs.dataset.aligned === "true");
-    const observer = new ResizeObserver(() => {
-      const active = tabs.querySelector<HTMLButtonElement>('[aria-selected="true"]');
-      if (active && dimensions !== `${active.offsetWidth}x${active.offsetHeight}`) align(false);
-    });
-    tabs.querySelectorAll("button").forEach((button) => observer.observe(button));
-    return () => observer.disconnect();
-  }, [view]);
-
-  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next: number;
-    switch (event.key) {
-      case "ArrowRight": next = (index + 1) % views.length; break;
-      case "ArrowLeft": next = (index + views.length - 1) % views.length; break;
-      case "Home": next = 0; break;
-      case "End": next = views.length - 1; break;
-      default: return;
-    }
-    event.preventDefault();
-    const target = views[next];
-    bar.current?.querySelector<HTMLButtonElement>(`#workspace-tab-${target.id}`)?.focus();
-    onChange(target.id);
+  function destination(id: string) {
+    if (id === "results") return saved ? "/predictions?source=saved" : "/predictions";
+    const query = new URLSearchParams();
+    if (saved) query.set("source", "saved");
+    if (id !== "fixtures") query.set("tab", id);
+    return query.size ? "/?" + query : "/";
   }
 
   return (
-    <div className="t-tabs" ref={bar} role="tablist" aria-label="Workspace">
-      <span className="t-tabs-pill" ref={pill} aria-hidden="true" />
-      {views.map(({ id, label, Icon }, index) => (
-        <button key={id} id={`workspace-tab-${id}`} className="t-tab" type="button" role="tab"
-          aria-selected={view === id} aria-controls={`workspace-${id}`} tabIndex={view === id ? 0 : -1}
-          onClick={() => onChange(id)} onKeyDown={(event) => moveFocus(event, index)}>
-          <Icon size={17} aria-hidden="true" />{label}
-        </button>
-      ))}
-    </div>
+    <header className="topbar">
+      <div className="shell topbar-inner">
+        <Link className="wordmark" href={destination("fixtures")} aria-label="Touchline home">
+          <span className="brand-mark" aria-hidden="true" />
+          touchline
+        </Link>
+        <nav aria-label="Workspace">
+          {sections.map(({ id, label, Icon }) => (
+            <Link key={id} href={destination(id)} aria-current={active === id ? "page" : undefined}>
+              <Icon size={25} strokeWidth={2.8} />
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </header>
   );
 }
