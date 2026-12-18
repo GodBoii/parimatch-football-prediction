@@ -74,7 +74,7 @@ export function StreamedAnalysis({ runId }: { runId: string }) {
   return (
     <main className="shell run-page" id="main-content" tabIndex={-1}>
       <div className="report-nav"><Link href={saved ? "/?source=saved" : "/"} className="back-link"><ChevronLeft size={18} /> Fixtures</Link>
-        <Link href="/predictions" className="back-link">Prediction results</Link>
+        <Link href={saved ? "/predictions?source=saved" : "/predictions"} className="back-link">Prediction results</Link>
       </div>
       {fixture ? <header className="run-heading">
         <p className="run-competition">{fixture.competition}</p>
@@ -102,7 +102,7 @@ export function StreamedAnalysis({ runId }: { runId: string }) {
       </section>}
       {run?.status === "failed" && <p role="alert">The analysis couldn’t be completed. Please try again before kickoff.</p>}
       {run?.status === "insufficient" && <p>There aren’t enough recent matches for a prediction.</p>}
-      {fixture && (saved || (run && !isActive(run))) && <MatchReport id={fixture.id} embedded/>}
+      {fixture && (saved || (run && !isActive(run))) && <MatchReport id={fixture.id} saved={saved} embedded/>}
       {run?.evidence && !isActive(run) && <section className="review-activity">
         <h2>Match details</h2>
         <MatchEvidence evidence={run.evidence} home={run.fixture.home.name} away={run.fixture.away.name} />
