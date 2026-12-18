@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { CalendarDays, ChevronLeft, CircleAlert, MapPin } from "lucide-react";
 import { api, isActive, parseRun, type Run } from "../../api";
 import { Kickoff, ForecastView, RunProgress } from "../../analysis";
 import { snapshot } from "../../snapshot";
-import { MatchReport } from "../report";
+import { MatchPage, MatchReport } from "../report";
 import { Crest } from "../../match-ui";
 import { MatchEvidence } from "./match-evidence";
 
@@ -20,7 +21,17 @@ const progressLabels: Record<Run["stage"], string> = {
   analysis: "Reviewing the evidence",
 };
 
-export function StreamedAnalysis({ runId }: { runId: string }) {
+export function AnalysisRoute() {
+  const path = usePathname();
+  const runId = path.split("/")[2] ?? "";
+  if (/^match-\d{1,16}$/.test(runId)) return <MatchPage key={runId} id={runId.slice(6)} />;
+  if (!/^(?:saved-\d{1,16}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.test(runId)) {
+    return <main id="main-content" className="shell list-state">Invalid analysis link. <Link href="/">Fixtures</Link></main>;
+  }
+  return <StreamedAnalysis key={runId} runId={runId} />;
+}
+
+function StreamedAnalysis({ runId }: { runId: string }) {
   const saved = snapshot.find(item => runId === "saved-" + item.fixture.id);
   const [view, setView] = useState<View>({ kind: "loading" });
   const [reconnecting, setReconnecting] = useState(false);
@@ -73,8 +84,8 @@ export function StreamedAnalysis({ runId }: { runId: string }) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <main className="shell run-page" id="main-content" tabIndex={-1}>
-      <div className="report-nav"><Link href={saved ? "/?source=saved" : "/"} className="back-link"><ChevronLeft size={18} /> Fixtures</Link>
-        <Link href={saved ? "/predictions?source=saved" : "/predictions"} className="back-link">Prediction results</Link>
+      <div className="report-nav"><Link prefetch={false} href={saved ? "/?source=saved" : "/"} className="back-link"><ChevronLeft size={18} /> Fixtures</Link>
+        <Link prefetch={false} href={saved ? "/predictions?source=saved" : "/predictions"} className="back-link">Prediction results</Link>
       </div>
       {fixture ? <header className="run-heading">
         <p className="run-competition">{fixture.competition}</p>
