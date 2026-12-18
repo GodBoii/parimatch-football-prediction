@@ -20,10 +20,17 @@
 .pick-board a:hover { text-decoration: underline; }
 .pick-board strong, .pick-board [data-hit="true"] { color: var(--accent); }
 .pick-board [data-hit="false"] { color: #ffac9e; }
-@media (max-width: 600px) {
-  .pick-filters :is(select,input) { flex: 1 1 145px; min-width: 0; font-size: .85rem; }
-  .pick-board :is(td,th) { padding: 12px 9px; font-size: .8rem; }
-  .pick-board td:first-child { min-width: 146px; }
-  .pick-scroll[aria-label="Accuracy by model"] :is(td,th) { padding-inline: 5px; font-size: .75rem; }
-  .pick-scroll[aria-label="Accuracy by model"] :is(td,th):first-child { white-space: normal; min-width: 105px; }
+.pick-filters input { flex: 1; min-width: 160px; }
+@media (max-width: 760px) {
+  .pick-filters :is(select,input) { flex: 1 1 140px; min-width: 0; font-size: .9rem; }
+  .pick-filters input { flex-basis: 100%; font-size: 1rem; }
+  .pick-board .pick-scroll { max-height: none; overflow: hidden; }
+  .pick-board thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .pick-board :is(table,tbody,tr) { display: block; }
+  .pick-board td:first-child { display: block; background: var(--raised); font-size: 1rem; }
+  .pick-board td { padding: 9px 14px; white-space: normal; overflow-wrap: anywhere; }
+  .pick-board td[data-label] { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; text-align: right; }
+  .pick-board td[data-label]::before { content: attr(data-label); color: var(--muted); text-align: left; }
+  .pick-board td[data-label] small { grid-column: 1 / -1; }
+  .pick-board td[data-label="Home / Draw / Away"] { grid-template-columns: 1fr; gap: 4px; text-align: left; }
 }
