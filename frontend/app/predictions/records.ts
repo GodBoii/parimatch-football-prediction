@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { snapshot } from "../snapshot";
 import { evidence } from "../api";
 import { z } from "zod";
 
@@ -24,6 +26,7 @@ const record = z.object({
 });
 
 export const methods = {
+  saved: "Saved fixtures",
   original: "Original picks",
   independent: "Match form",
   enriched: "Full match review",
@@ -48,10 +51,25 @@ function parseRows(data: unknown): Row[] {
   });
 }
 
+// The bundled benchmark includes Model 2 probabilities, but no final scores.
+const savedRows = snapshot.map(({fixture, chances, picks, created}): Row => ({
+  id: fixture.id, competition: fixture.competition, kickoff: fixture.kickoff, created,
+  home: fixture.home.name, away: fixture.away.name,
+  home_logo: fixture.home.logo, away_logo: fixture.away.logo,
+  model: "Model 2", variant: "saved", pick: picks[0], probabilities: chances,
+  retrospective: false, hit: null, score: null,
+}));
+
+export function reportUrl(row: Row) {
+  return row.variant === "saved" ? "/analysis/saved-" + row.id : "/analysis/match-" + row.id + "?view=" + row.variant;
+}
+
 export function usePredictions(fixtureId?: string) {
+  const preview = useSearchParams().get("source") === "saved" && !fixtureId;
   const [state, setState] = useState<State>({kind: "loading"});
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
+    if (preview) return;
     const controller = new AbortController();
     const suffix = fixtureId ? "?fixture_id=" + encodeURIComponent(fixtureId) : "";
     async function load() {
@@ -67,8 +85,9 @@ export function usePredictions(fixtureId?: string) {
     void load();
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 60000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [fixtureId, refresh]);
-  return {state, retry: () => { setState({kind: "loading"}); setRefresh(n => n + 1); }};
+  }, [fixtureId, refresh, preview]);
+  const current: State = preview ? {kind: "ready", rows: savedRows} : state;
+  return {state: current, retry: () => { setState({kind: "loading"}); setRefresh(n => n + 1); }};
 }
 
 export function pickName(row: Row) {
