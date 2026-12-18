@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
-import "@fontsource-variable/dm-sans/index.css";
-import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource-variable/fredoka/index.css";
+import "@fontsource-variable/nunito/index.css";
+import { WorkspaceTabs } from "./workspace-tabs";
 import "./globals.css";
 import "./editions.css";
 
@@ -16,6 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="touchline">
         <a href="#main-content" className="skip-link">Skip to content</a>
         <Suspense fallback={<p role="status">Opening Touchline…</p>}>
+          <WorkspaceTabs />
           {children}
         </Suspense>
       </body>
