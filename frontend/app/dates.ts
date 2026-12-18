@@ -16,10 +16,23 @@ export function addDays(day: string, count: number) {
   return localDate(value);
 }
 
+// The fixture list uses the same small set of formats for every row.
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(options: Intl.DateTimeFormatOptions) {
+  const key = JSON.stringify(options);
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", options);
+    formats.set(key, format);
+  }
+  return format;
+}
+
 export function kickoffTime(time: string, timezone: string) {
-  return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(new Date(time));
+  return formatter({ hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(new Date(time));
 }
 
 export function dayLabel(day: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", options).format(calendarDate(day));
+  return formatter(options).format(calendarDate(day));
 }
