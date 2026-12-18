@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ChevronRight, Search, CalendarDays } from "lucide-react";
 import { dayLabel, localDate, kickoffTime } from "../dates";
 import { Crest } from "../match-ui";
-import { usePredictions, type Row } from "../predictions/records";
+import { reportUrl, usePredictions, type Row } from "../predictions/records";
 import "./matches.css";
 
 export function Badge({row, side, large = false}: {row: Row; side: "home" | "away"; large?: boolean}) {
@@ -49,11 +49,12 @@ export function AnalysisMatches() {
         {days.map(day => <option key={day} value={day}>{dayLabel(day, {day:"numeric",month:"short",year:"numeric"})}</option>)}
       </select></label>
     </div>
-    {grouped.size === 0 && <p className="list-state">{matches.length ? "No matches fit your search." : "Completed analyses will appear here."}</p>}
+    {grouped.size === 0 && <p className="list-state">{matches.length ? "No matches fit your search." :
+      <>No completed analyses yet. <Link className="small-button" href="/?tab=analysis&source=saved">Browse saved matches</Link></>}</p>}
     {[...grouped].map(([day, rows]) => <section key={day} className="review-day">
       <h2>{dayLabel(day, {weekday:"long",day:"numeric",month:"long"})} <small>{rows.length} {rows.length === 1 ? "match" : "matches"}</small></h2>
       <div className="history-list">
-        {rows.map(row => <Link key={row.id} className="review-row" href={"/analysis/match-" + row.id} prefetch={false}>
+        {rows.map(row => <Link key={row.id} className="review-row" href={reportUrl(row)} prefetch={false}>
           <time dateTime={row.kickoff}>{kickoffTime(row.kickoff, zone)}</time>
           <span className="review-teams">{(["home","away"] as const).map(side => <span key={side}><Badge row={row} side={side}/>{row[side]}</span>)}</span>
           <small>{row.competition}</small><strong>{row.score ? "FT " + row.score : "View"}</strong><ChevronRight size={17}/>
