@@ -12,8 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .gemini_decisions import ENDPOINT, MODEL
 from .schemas import Evidence, Result
 
-MUSE = "meta/muse-ember-1.1:free"
-OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+MUSE = "meta/muse-ember-1.1:free"  # Original benchmark exports only.
+OPENROUTER_MODEL = "meta/muse-ember-1.1"
 MODELS = (MODEL, OPENROUTER_MODEL)
 SIDES = ("home", "draw", "away")
 RULES = (
@@ -109,7 +109,7 @@ class MatchReport(Probabilities):
 
 async def decide(
     client: httpx.AsyncClient,
-    model: Literal["gemini-decision-1", "nvidia/nemotron-3.5-super-vl:free"],
+    model: Literal["gemini-decision-1", "meta/muse-ember-1.1"],
     facts: dict,
     *,
     report: bool = False,
