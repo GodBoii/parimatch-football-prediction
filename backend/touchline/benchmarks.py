@@ -21,7 +21,10 @@ LOG = logging.getLogger(__name__)
 
 class Entry(BaseModel):
     fixture: Fixture
-    model: Literal["gemini-decision-1", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free", "Poisson"]
+    model: Literal[
+        "gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free",
+        "nvidia/nemotron-3.5-super-vl:free", "Poisson",
+    ]
     variant: Literal["original", "independent", "enriched", "live", "baseline"]
     created: AwareDatetime
     pick: Side
@@ -84,11 +87,11 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
         rows = db.execute(
             """
             SELECT json_remove(p.payload,'$.facts'), s.home, s.away,
-                   CASE WHEN ? IS NOT NULL AND (p.model IN (?, ?) OR p.variant = 'live') THEN json_extract(p.payload,'$.facts') END
+                   CASE WHEN ? IS NOT NULL AND (p.model IN (?, ?, ?) OR p.variant = 'live') THEN json_extract(p.payload,'$.facts') END
             FROM predictions p LEFT JOIN regulation_scores s USING(fixture_id)
             WHERE (? IS NULL OR p.fixture_id=?) ORDER BY p.kickoff DESC, p.fixture_id, p.variant, p.model
         """,
-            (fixture_id, MUSE, OPENROUTER_MODEL, fixture_id, fixture_id),
+            (fixture_id, MUSE, OPENROUTER_MODEL, "nvidia/nemotron-3.5-super-vl:free", fixture_id, fixture_id),
         ).fetchall()
     output = []
     for payload, home, away, detail in rows:
