@@ -1,0 +1,84 @@
+.match-poster {
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  align-items:center;
+  min-height:clamp(172px,16vw,214px);
+  border-radius:var(--radius);
+  margin-bottom:26px;
+  background:#36baff;
+  box-shadow:0 5px #37aa62;
+}
+.pitch {
+  position:absolute;inset:0;z-index:-1;border-radius:inherit;
+  background:linear-gradient(90deg,#118feaeb, #118fea88 31%,transparent 60%),url(/ground.svg) center / 100% 100%;
+}
+.scoreboard {margin:0 0 1% 4%;color:white}
+.scoreboard h1 {
+  font:700 clamp(2.6rem,5.4vw,4.7rem)/1 var(--display);
+  margin:0 0 16px;letter-spacing:-.025em;
+  text-shadow:0 .07em #0967bf;
+}
+.kick-score,.kick-score div {display:flex;align-items:center;gap:3px}
+.kick-score {
+  width:fit-content;gap:12px;padding:8px 16px;
+  font-weight:900;background:#0869b7;border-radius:30px;
+}
+.kick-score svg {stroke:#a6e2ff;fill:#09559d;stroke-width:2.5}
+.kick-score [data-earned=true] {stroke:#ffeb86;fill:#ffc02e;filter:drop-shadow(0 2px #f88625)}
+.practice {position:absolute;height:110%;aspect-ratio:1.65;right:9%;bottom:0}
+.striker {position:absolute;right:0;height:100%;overflow:visible;pointer-events:none}
+.football {
+  width:25%;aspect-ratio:1;padding:0;position:absolute;bottom:26%;left:9%;
+  border:0;background:none;border-radius:50%;touch-action:manipulation;
+}
+.football::before {
+  content:"";position:absolute;inset:175% 10% auto;height:17%;
+  border-radius:50%;background:#15765866;
+}
+.football canvas {
+  display:block;width:100%;border-radius:50%;background:white;
+  box-shadow:0 5px 0 #28548255;
+}
+.football::after {
+  content:"";position:absolute;inset:0;border-radius:50%;
+  background:radial-gradient(circle at 30% 20%,#fffa,transparent 40%,#15309155 75%);
+}
+.football:focus-visible {outline:4px solid #ffe454}
+.confetti {position:absolute;left:22%;bottom:48%;pointer-events:none}
+.confetti i {position:absolute;width:9px;height:17px;background:#ffcc28;opacity:0}
+.confetti i:nth-child(even) {background:#fe597b}
+.confetti i:nth-child(3n) {background:white}
+@media(max-width:900px) {
+  .practice {right:2%}
+}
+@media(max-width:700px) {
+  .match-poster {min-height:clamp(126px,32vw,165px);margin-bottom:18px}
+  .pitch {background-size:auto,155% 100%;background-position:right}
+  .scoreboard {max-width:44%}
+  .scoreboard h1 {font-size:clamp(1.65rem,7.7vw,2.4rem);margin-bottom:10px;line-height:.96}
+  .practice {height:min(97%,32vw);right:0}
+  .kick-score {font-size:.72rem;gap:5px;padding:5px 7px}
+  .kick-score div {gap:0}
+  .kick-score svg {width:12px;height:14px}
+  .football {width:28%;left:7%}
+}
+@media(max-width:370px) {
+  .kick-score {flex-direction:column;gap:1px;border-radius:10px;padding:3px 12px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .player {animation:hop 500ms ease-out}
+  .kick {transform-origin:145px 190px;animation:kick 420ms ease-out}
+  .eyes {transform-origin:145px 74px;animation:blink 220ms 400ms}
+  .football canvas,.football::after {animation:volley 620ms ease-out}
+  .kick-score [data-earned=true] {animation:award 350ms cubic-bezier(.34,1.56,.64,1)}
+  .confetti i {animation:burst 850ms ease-out}
+  .practice[data-goal=true] .player {animation:celebrate 650ms ease-out}
+}
+@keyframes hop {40% {transform:translateY(-10px)}}
+@keyframes kick {40% {transform:rotate(28deg)}}
+@keyframes blink {50% {transform:scaleY(.08)}}
+@keyframes volley {40% {transform:translate(-35%,-65%) scale(1.15)}}
+@keyframes award {from {transform:scale(.5) rotate(-45deg)}}
+@keyframes burst {0% {opacity:1} 100% {transform:translateY(-150px) rotate(300deg);opacity:0}}
+@keyframes celebrate {45% {transform:translateY(-26px) rotate(-7deg);transform-origin:center}}
