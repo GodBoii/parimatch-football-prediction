@@ -72,7 +72,11 @@ export function usePredictions(fixtureId?: string) {
     if (preview) return;
     const controller = new AbortController();
     const suffix = fixtureId ? "?fixture_id=" + encodeURIComponent(fixtureId) : "";
+    let timer: number | undefined;
+    let pending = false;
     async function load() {
+      if (document.hidden || pending || timer !== undefined) return;
+      pending = true;
       try {
         const response = await fetch("/football-api/predictions" + suffix, {signal: controller.signal, cache: "no-store"});
         if (!response.ok) throw new Error();
@@ -80,11 +84,23 @@ export function usePredictions(fixtureId?: string) {
         if (!controller.signal.aborted) setState({kind: "ready", rows});
       } catch {
         if (!controller.signal.aborted) setState(previous => previous.kind === "ready" ? previous : {kind: "error"});
+      } finally {
+        pending = false;
+        if (!controller.signal.aborted) {
+          timer = window.setTimeout(() => {
+            timer = undefined;
+            void load();
+          }, 60_000);
+        }
       }
     }
     void load();
-    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 60000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
   }, [fixtureId, refresh, preview]);
   const current: State = preview ? {kind: "ready", rows: savedRows} : state;
   return {state: current, retry: () => { setState({kind: "loading"}); setRefresh(n => n + 1); }};
