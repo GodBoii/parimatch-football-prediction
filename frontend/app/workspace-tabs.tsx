@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { CalendarDays, ChartColumn, History, Trophy } from "lucide-react";
 
@@ -12,6 +13,14 @@ const sections = [
 ] as const;
 
 export function WorkspaceTabs() {
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(error => {
+        console.warn("Touchline offline support unavailable", error);
+      });
+    }
+  }, []);
+
   const params = useSearchParams();
   const path = usePathname();
   const saved = params.get("source") === "saved" || path.startsWith("/analysis/saved-");
@@ -33,13 +42,13 @@ export function WorkspaceTabs() {
   return (
     <header className="topbar">
       <div className="shell topbar-inner">
-        <Link className="wordmark" href={destination("fixtures")} aria-label="Touchline home">
+        <Link prefetch={false} className="wordmark" href={destination("fixtures")} aria-label="Touchline home">
           <span className="brand-mark" aria-hidden="true" />
           touchline
         </Link>
         <nav aria-label="Workspace">
           {sections.map(({ id, label, Icon }) => (
-            <Link key={id} href={destination(id)} aria-current={active === id ? "page" : undefined}>
+            <Link prefetch={false} key={id} href={destination(id)} aria-current={active === id ? "page" : undefined}>
               <Icon size={25} strokeWidth={2.8} />
               {label}
             </Link>
