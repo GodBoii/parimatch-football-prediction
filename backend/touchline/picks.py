@@ -146,9 +146,9 @@ async def decide(
             json={
                 "model": model,
                 "temperature": 0,
-                "max_tokens": 900,
+                "max_tokens": 4096,
                 "response_format": {"type": "json_object"},
-                "reasoning": {"enabled": False},
+                "reasoning": {"effort": "low", "exclude": True},
                 "messages": [
                     {
                         "role": "system",
