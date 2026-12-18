@@ -13,7 +13,7 @@ const record = z.object({
   home_logo: z.string().nullable().optional(), away_logo: z.string().nullable().optional(),
   kickoff: z.string().datetime({ offset: true }), created: z.string().datetime({ offset: true }),
   variant: z.enum(["original", "independent", "enriched", "live", "baseline"]),
-  model: z.enum(["gemini-decision-1", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free", "Poisson"]),
+  model: z.enum(["gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free", "Poisson"]),
   pick: side, retrospective: z.boolean(),
   probabilities: z.object({ home: chance, draw: chance, away: chance }).nullable(),
   hit: z.boolean().nullable(), score: z.string().nullable(),
@@ -31,14 +31,20 @@ export const methods = {
 };
 export type Method = keyof typeof methods;
 export type Row = Omit<z.infer<typeof record>, "model" | "variant"> & {
-  model: "Model 1" | "Model 2" | "Model 1 (legacy)"; variant: Method;
+  model: "Model 1" | "Model 2" | "Model 1 (legacy)" | "Model 1 (NVIDIA)"; variant: Method;
 };
 type State = {kind: "loading"} | {kind: "error"} | {kind: "ready"; rows: Row[]};
 
 function parseRows(data: unknown): Row[] {
   return record.array().parse(data).flatMap((row): Row[] => {
     if (row.model === "Poisson" || row.variant === "baseline") return [];
-    return [{ ...row, variant: row.variant, model: row.model === "gemini-decision-1" ? "Model 2" : row.model === "nvidia/nemotron-3.5-super-vl:free" ? "Model 1" : "Model 1 (legacy)" }];
+    const labels = {
+      "gemini-decision-1": "Model 2",
+      "meta/muse-ember-1.1": "Model 1",
+      "meta/muse-ember-1.1:free": "Model 1 (legacy)",
+      "nvidia/nemotron-3.5-super-vl:free": "Model 1 (NVIDIA)",
+    } as const;
+    return [{ ...row, variant: row.variant, model: labels[row.model] }];
   });
 }
 
