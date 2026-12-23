@@ -23,9 +23,9 @@ class Entry(BaseModel):
     fixture: Fixture
     model: Literal[
         "gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free",
-        "nvidia/nemotron-3.5-super-vl:free", "Poisson",
+        "nvidia/nemotron-3.5-super-vl:free", "Poisson", "Touchline v2", "Recent form",
     ]
-    variant: Literal["original", "independent", "enriched", "live", "baseline"]
+    variant: Literal["original", "independent", "enriched", "live", "baseline", "early", "48h", "24h", "6h", "60m", "10m"]
     created: AwareDatetime
     pick: Side
     probabilities: Probabilities | None
@@ -43,6 +43,14 @@ class Entry(BaseModel):
         elif getattr(self.probabilities, self.pick) != max(self.probabilities.model_dump().values()):
             raise ValueError("Choice mismatch")
         return self
+
+
+def phase(fixture: Fixture, now: datetime) -> str:
+    minutes = (fixture.kickoff-now).total_seconds()/60
+    for threshold, label in [(10,"10m"),(60,"60m"),(360,"6h"),(1440,"24h"),(2880,"48h")]:
+        if minutes<=threshold:
+            return label
+    return "early"
 
 
 def initialize(path: Path) -> None:
@@ -87,7 +95,7 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
         rows = db.execute(
             """
             SELECT json_remove(p.payload,'$.facts'), s.home, s.away,
-                   CASE WHEN ? IS NOT NULL AND (p.model IN (?, ?, ?) OR p.variant = 'live') THEN json_extract(p.payload,'$.facts') END
+                   CASE WHEN ? IS NOT NULL AND (p.model IN (?, ?, ?) OR p.variant IN ('live','early','48h','24h','6h','60m','10m')) THEN json_extract(p.payload,'$.facts') END
             FROM predictions p LEFT JOIN regulation_scores s USING(fixture_id)
             WHERE (? IS NULL OR p.fixture_id=?) ORDER BY p.kickoff DESC, p.fixture_id, p.variant, p.model
         """,
@@ -101,7 +109,7 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
             saved = json.loads(detail)
             facts = saved.get("input", saved)
             observations = facts.get("observations", {})
-            if r["variant"] == "live" and saved.get("match_evidence"):
+            if saved.get("match_evidence"):
                 snapshot = Evidence.model_validate(saved["match_evidence"])
                 if snapshot.fixture.id == f["id"] and snapshot.collected_at <= datetime.fromisoformat(r["created"]):
                     r["match_evidence"] = snapshot.model_dump(
