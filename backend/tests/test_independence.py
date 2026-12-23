@@ -39,7 +39,7 @@ def test_market_and_external_predictions_cannot_affect_model_or_brief(tmp_path):
 
     summary = {}
     first = predict(e, tmp_path / "history.db")
-    assert first.model == "Touchline v2"
+    assert first.model == "Touchline v3"
     clean = brief()
     quote = {"price": 0.99, "source": "CLOB midpoint"}
     e.polymarket = Polymarket(
@@ -156,7 +156,28 @@ def test_local_snapshot_collects_only_football_data_without_ai(tmp_path, monkeyp
 
     monkeypatch.setattr("touchline.live_picks.decide", reject)
     asyncio.run(record_live(path, e, forecast, {"odds": [1, 2, 3]}, allow_ai=False))
-    row = next(r for r in results(path, e.fixture.id) if r["model"] == "Touchline v2")
+    row = next(r for r in results(path, e.fixture.id) if r["model"] == "Touchline v3")
     assert row["quality"]["home"]["xg"] == 1.3
     assert row["quality"]["away"]["conceded_coverage"] == 8
     assert "facts" not in row and "quality" not in results(path)[0]
+
+
+def test_draw_specialist_uses_validation_and_preserves_decisive_ratio():
+    import numpy as np
+    from touchline.draws import DrawModel
+
+    x = np.zeros((1000, 20))
+    x[::2, 0] = 4
+    x[1::2, 0] = 1
+    x[:, 1] = 1
+    y = np.arange(1000) % 2
+    valid = x[:100]
+    prior = np.tile([0.45, 0.25, 0.30], (100, 1))
+    model = DrawModel(x, y, valid, y[:100], prior[:, 1])
+    result = model.adjust(valid, prior)
+    assert result[0].argmax() == 0 and result[1].argmax() == 1
+    assert np.allclose(result.sum(axis=1), 1)
+    assert np.allclose(result[:, 0] / result[:, 2], 1.5)
+    assert (model.adjust(valid[::2], prior[::2]).argmax(axis=1) == 0).all()
+    rejected = DrawModel(x, y, valid, 1 - y[:100], prior[:, 1])
+    assert rejected.weight == 0 and np.array_equal(rejected.adjust(valid, prior), prior)
