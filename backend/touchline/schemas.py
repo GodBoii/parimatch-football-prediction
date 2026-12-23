@@ -177,6 +177,10 @@ class Forecast(BaseModel):
     most_likely: Side
     home_sample: int
     away_sample: int
+    training_matches: int = 0
+    league_matches: int = 0
+    weights: list[float] = Field(default_factory=list)
+    temperature: float = 1
 
 
 class AnalystReport(BaseModel):
