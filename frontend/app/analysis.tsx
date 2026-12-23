@@ -59,7 +59,12 @@ export function ForecastView({ run }: { run: ForecastData }) {
             </div>
           ))}
         </div>
-        <span className="model-label">Based on recent scores · 90 minutes plus stoppage time</span>
+        <span className="model-label">{forecast.model} · Regulation and stoppage time</span>
+        {forecast.model === "Touchline v2" && <p className="model-label">
+          {forecast.league_matches} competition matches · {forecast.weights?.length === 3
+            ? `${forecast.training_matches} matches for training and calibration · Score model / logistic / boosting ${forecast.weights.map(w => Math.round(100*w) + "%").join(" / ")}`
+            : "Team ratings only · limited training history"} · External forecasts and odds 0%
+        </p>}
       </>}
       {evidence && <details>
         <summary>Team form and news</summary>
