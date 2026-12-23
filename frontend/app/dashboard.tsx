@@ -5,17 +5,16 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowDownRight,
+  ArrowDown,
   ChevronRight,
   ChevronDown,
   CircleAlert,
-  Globe2,
   ListFilter,
   Search,
   Trophy,
+  X,
 } from "lucide-react";
 import { MatchPoster } from "./match-poster";
-import { Striker } from "./striker";
 import { analysisUrl, api, type Fixture, type Run } from "./api";
 import { Spotlight } from "./spotlight";
 import { snapshot } from "./snapshot";
@@ -59,7 +58,7 @@ export function Dashboard() {
   const [reload, setReload] = useState(0);
   const [query, setQuery] = useState("");
   const [competition, setCompetition] = useState("");
-  const [selected, setSelected] = useState<Fixture | null>(null);
+  const [selected, setSelected] = useState(params.get("fixture"));
   const [starting, setStarting] = useState(false);
   const [runError, setRunError] = useState("");
   const panel = useRef<HTMLDivElement>(null);
@@ -68,8 +67,12 @@ export function Dashboard() {
 
   useEffect(() => {
     const today = localDate();
-    setClock({ day: today, today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-    const stored = new URL(window.location.href).searchParams.get("run");
+    const query = new URL(window.location.href).searchParams;
+    const date = query.get("day");
+    const day = date && /^(19\d{2}|20\d{2}|2100)-\d{2}-\d{2}$/.test(date)
+      && localDate(new Date(date + "T12:00:00")) === date ? date : today;
+    setClock({ day, today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    const stored = query.get("run");
     if (stored && /^[0-9a-f-]{36}$/i.test(stored)) router.replace(analysisUrl(stored));
   }, [router]);
 
@@ -121,7 +124,7 @@ export function Dashboard() {
   const visible = [...groups.values()].flat();
   const displayed = visible.length;
   const active =
-    visible.find((f) => f.id === selected?.id) ??
+    visible.find((f) => f.id === selected) ??
     (preview
       ? visible.find((f) => f.id === "401915360")
       : visible.find((f) => f.state === "scheduled" && Date.parse(f.kickoff) > Date.now())) ??
@@ -155,10 +158,10 @@ export function Dashboard() {
   }
 
   function selectFixture(fixture: Fixture, scroll = true) {
-    if (fixture.id !== selected?.id) {
+    if (fixture.id !== selected) {
       selectionVersion.current++;
       setStarting(false);
-      setSelected(fixture);
+      setSelected(fixture.id);
       setRunError("");
     }
     if (scroll) showPanel();
@@ -166,6 +169,10 @@ export function Dashboard() {
 
   async function startAnalysis() {
     if (!active || starting) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("fixture", active.id);
+    if (!preview && clock) url.searchParams.set("day", clock.day);
+    window.history.replaceState(null, "", url);
     if (preview) {
       router.push(analysisUrl("saved-" + active.id));
       return;
@@ -206,57 +213,33 @@ export function Dashboard() {
 
   return (
     <main className="shell main-content" id="main-content" tabIndex={-1}>
-      {tab === "fixtures" ? (
-        <MatchPoster title="Match centre" />
-      ) : (
-        <header className={"page-heading " + tab}>
-          <h1>{tab === "history" ? "Run history" : "Analysis"}</h1>
-          <Striker />
-        </header>
-      )}
-      <div className="toolbar">
-        <div className="source">
-          <span className="timezone">
-            <Globe2 size={15} />
-            {localZone}
-          </span>
-          <label>
-            <select
-              aria-label="Fixture source"
-              value={preview ? "saved" : "live"}
-              onChange={(e) => {
-                const url = new URL(window.location.href);
-                if (e.target.value === "saved") url.searchParams.set("source", "saved");
-                else url.searchParams.delete("source");
-                window.location.assign(url);
-              }}
-            >
-              <option value="saved">Saved fixtures</option>
-              <option value="live">Live workspace</option>
-            </select>
-            <ChevronDown size={15} />
-          </label>
+      <header className="page-heading">
+        <h1>{tab === "fixtures" ? "Match centre" : tab === "history" ? "Run history" : "Analysis"}</h1>
+        {tab === "fixtures" && !preview && <FixtureDate clock={clock} changeDay={changeDay} />}
+      </header>
+      {tab === "fixtures" && preview && (
+        <div className="dates" role="group" aria-label="Fixture dates">
+          {["", ...new Set(dated.map((item) => item.day))].map((day) => (
+            <button key={day} aria-pressed={savedDay === day} onClick={() => setSavedDay(day)}>
+              {day ? dayLabel(day, { day: "numeric", month: "short" }) : "All dates"}
+            </button>
+          ))}
         </div>
-        {tab === "fixtures" && (
-          <>
-            {preview ? (
-              <div className="dates" role="group" aria-label="Fixture dates">
-                {["", ...new Set(dated.map((item) => item.day))].map((day) => (
-                  <button key={day} aria-pressed={savedDay === day} onClick={() => setSavedDay(day)}>
-                    {day ? dayLabel(day, { day: "numeric", month: "short" }) : "All dates"}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <FixtureDate clock={clock} changeDay={changeDay} />
-            )}
+      )}
+      {tab === "fixtures" && (
+        <div className="dashboard-grid">
+          <section className="board" aria-label="Fixtures">
+            <div className="fixture-summary">
+              <h2>Fixtures <span>{feed.status === "ready" && displayed}</span></h2>
+              <span>{localZone}</span>
+            </div>
             <div className="filters">
               <label className="search">
                 <Search size={17} />
                 <input
                   type="search"
                   aria-label="Search fixtures"
-                  placeholder="Find a team or league"
+                  placeholder="Search teams or leagues"
                   value={query}
                   onChange={(event) => setQuery(event.currentTarget.value)}
                 />
@@ -280,12 +263,11 @@ export function Dashboard() {
                 <ChevronDown size={15} />
               </label>
             </div>
-          </>
-        )}
-      </div>
-      {tab === "fixtures" && (
-        <div className="dashboard-grid">
-          <section className="board" aria-label="Fixtures">
+            {competition && (
+              <button className="clear-competition" onClick={() => setCompetition("")}>
+                {availableCompetitions.get(competition)} <X size={15} aria-label="Clear competition" />
+              </button>
+            )}
             {feed.status === "loading" && (
               <div className="list-state fixture-loading" role="status">
                 <span>Loading fixtures…</span>
@@ -374,12 +356,16 @@ export function Dashboard() {
                   selectedRow.current?.scrollIntoView({ block: "center" });
                 }}
               >
-                Back to fixtures <ArrowDownRight size={16} />
+                Back to fixtures <ArrowDown size={16} />
               </button>
             </div>
           )}
         </div>
       )}
+      {tab === "fixtures" && <details className="practice-break">
+        <summary>Kick practice</summary>
+        <MatchPoster title="Warm up" />
+      </details>}
       {tab === "analysis" && <AnalysisMatches />}
       {tab === "history" && (
         <section className="fixtures-section history-board" aria-labelledby="history-title">
@@ -407,7 +393,7 @@ export function Dashboard() {
                     <MatchTeams fixture={result.fixture} />
                     <span>{runStatus[result.status]}</span>
                     <time dateTime={result.created_at}>{new Date(result.created_at).toLocaleDateString()}</time>
-                    <ArrowDownRight size={16} />
+                    <ChevronRight size={16} />
                   </Link>
                 ))}
               </div>
