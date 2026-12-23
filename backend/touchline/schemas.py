@@ -180,6 +180,7 @@ class Forecast(BaseModel):
     training_matches: int = 0
     league_matches: int = 0
     weights: list[float] = Field(default_factory=list)
+    draw_weight: float = Field(default=0, ge=0, le=1)
     temperature: float = 1
 
 
