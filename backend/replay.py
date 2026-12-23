@@ -30,6 +30,7 @@ async def replay(model: str, variant: str) -> bool:
             if output.exists():
                 continue
             facts = independent(raw["input"])
+            facts["recent_regulation_results"] = {side: [r.model_dump(mode="json") for r in matches if r.kickoff < e.collected_at] for side,matches in (("home",e.home_results),("away",e.away_results))}
             if variant == "enriched":
                 facts["observations"] = enrich(e)
             await asyncio.sleep(max(0, last + (3.3 if model == OPENROUTER_MODEL else 4.5) - monotonic()))
