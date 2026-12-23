@@ -59,11 +59,11 @@ export function ForecastView({ run }: { run: ForecastData }) {
             </div>
           ))}
         </div>
-        <span className="model-label">{forecast.model} · Regulation and stoppage time</span>
-        {forecast.model === "Touchline v2" && <p className="model-label">
+        <span className="model-label">{forecast.model.startsWith("Touchline") ? forecast.model.replace("Touchline", "Touchline model") : forecast.model} · Regulation and stoppage time</span>
+        {forecast.model.startsWith("Touchline") && <p className="model-label">
           {forecast.league_matches} competition matches · {forecast.weights?.length === 3
-            ? `${forecast.training_matches} matches for training and calibration · Score model / logistic / boosting ${forecast.weights.map(w => Math.round(100*w) + "%").join(" / ")}`
-            : "Team ratings only · limited training history"} · External forecasts and odds 0%
+            ? `${forecast.training_matches} matches for training and calibration · Base mix (score / logistic / boosting) ${forecast.weights.map(w => Math.round(100*w) + "%").join(" / ")}`
+            : "Team ratings only · limited training history"}{forecast.model === "Touchline v3" && ` · Draw model share of draw estimate ${Math.round((forecast.draw_weight ?? 0) * 100)}%`} · External forecasts and odds 0%
         </p>}
       </>}
       {evidence && <details>
