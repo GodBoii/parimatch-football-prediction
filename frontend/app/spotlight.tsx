@@ -1,7 +1,7 @@
 import { useRef } from "react";
-import { ArrowUpRight, ChartNoAxesColumn, ChevronLeft, ChevronRight, MapPin, Trophy } from "lucide-react";
+import { ArrowRight, ChartNoAxesColumn, ChevronLeft, ChevronRight, MapPin, Trophy } from "lucide-react";
 import { Crest } from "./match-ui";
-import { Kickoff } from "./analysis";
+import { dayLabel, kickoffTime, localDate } from "./dates";
 import type { Fixture } from "./api";
 import type { Snapshot } from "./snapshot";
 
@@ -49,6 +49,7 @@ export function Spotlight({ fixture, saved, timezone, starting, error, onAnalyze
   const available = saved || (fixture.state === "scheduled" && Date.parse(fixture.kickoff) > Date.now());
   return (
     <aside className="spotlight" aria-label="Selected match">
+      <div className="stands" aria-hidden="true" />
       <div className="feature-nav">
         <span>
           <Trophy size={16} />
@@ -89,14 +90,17 @@ export function Spotlight({ fixture, saved, timezone, starting, error, onAnalyze
             <Crest team={fixture.home} large />
             <strong>{fixture.home.name}</strong>
           </div>
-          <em>VS</em>
+          <div className="match-time">
+            <time dateTime={fixture.kickoff}>{kickoffTime(fixture.kickoff, timezone)}</time>
+            <span>{dayLabel(localDate(new Date(fixture.kickoff)), {day:"numeric", month:"short", weekday:"short"})}</span>
+          </div>
           <div>
             <Crest team={fixture.away} large />
             <strong>{fixture.away.name}</strong>
           </div>
         </div>
         <div className="venue">
-          <Kickoff fixture={fixture} timezone={timezone} />
+
           {fixture.venue && (
             <span>
               <MapPin size={14} />
@@ -114,7 +118,7 @@ export function Spotlight({ fixture, saved, timezone, starting, error, onAnalyze
         )}
         <button className="analyze-button" disabled={!available || starting} onClick={onAnalyze}>
           {saved ? "View analysis" : starting ? "Starting analysis…" : "Analyze match"}
-          <ArrowUpRight size={19} />
+          <ArrowRight size={19} />
         </button>
         {!available && <p>Pre-match analysis is available before kickoff.</p>}
       </div>
