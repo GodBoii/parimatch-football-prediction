@@ -20,8 +20,8 @@ def record(path, evidence, forecast):
     if not forecast or now >= fixture.kickoff:
         return
     entries = []
-    for name, f in (("Touchline v2", forecast), ("Recent form", baseline(evidence))):
-        if not f or (name == "Touchline v2" and f.model != name):
+    for name, f in ((forecast.model, forecast), ("Recent form", baseline(evidence))):
+        if not f or name not in ("Touchline v2", "Touchline v3", "Recent form"):
             continue
         entries.append(
             Entry(
