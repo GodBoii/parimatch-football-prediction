@@ -1,9 +1,9 @@
 import { PredictionBoard } from "./board";
-import { Striker } from "../striker";
+
 
 export default function Predictions() {
   return <main className="shell main-content" id="main-content" tabIndex={-1}>
-    <header className="page-heading results-title"><h1>Prediction results</h1><Striker /></header>
+    <header className="page-heading results-title"><h1>Prediction results</h1></header>
     <details className="pick-board benchmark">
       <summary>Touchline model · v3 vs v2 · 5,010 historical matches and 40 saved fixtures</summary>
       <p>V3 correctly picked 17 of 49 draw calls and lost 15 previously correct picks. That adds two correct results overall (+0.04 percentage points). Lower log loss and Brier scores are better.</p>
