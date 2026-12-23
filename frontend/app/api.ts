@@ -139,6 +139,7 @@ const forecast = z.object({
   most_likely: z.enum(["home", "draw", "away"]),
   expected_home_goals: z.number(),
   expected_away_goals: z.number(),
+  draw_weight: z.number().min(0).max(1).optional(),
   training_matches: z.number().optional(),
   league_matches: z.number().optional(),
   weights: z.array(z.number()).optional(),
