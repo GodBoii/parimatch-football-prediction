@@ -78,7 +78,20 @@ def selection(context, cutoff):
                 "position": p.match_position or p.position,
                 "selection": p.role,
                 "previous_start": p.previous_start,
-                "estimated_starts": starts,
+                "estimated_starts": stats.get("starts", starts),
+                "per_90": {
+                    key: round(90 * stats[key] / minutes, 2)
+                    for key in (
+                        "totalGoals",
+                        "goalAssists",
+                        "chancesCreated",
+                        "saves",
+                        "tacklesWon",
+                    )
+                    if key in stats
+                    and (minutes := stats.get("minutesPlayed", stats.get("minutes", 0)))
+                    > 0
+                },
                 "season": {
                     k: v
                     for k, v in stats.items()
@@ -91,6 +104,11 @@ def selection(context, cutoff):
                         "shotsOnTarget",
                         "saves",
                         "minutes",
+                        "minutesPlayed",
+                        "chancesCreated",
+                        "totalShots",
+                        "interceptions",
+                        "tacklesWon",
                         "yellowCards",
                         "redCards",
                     )
@@ -99,6 +117,24 @@ def selection(context, cutoff):
         )
     return {
         "players": players,
+        "positional_cover": [
+            {
+                "position": position,
+                "starters": [
+                    p["name"]
+                    for p in players
+                    if p["position"] == position and p["selection"] == "starter"
+                ],
+                "bench": [
+                    p["name"]
+                    for p in players
+                    if p["position"] == position and p["selection"] == "substitute"
+                ],
+            }
+            for position in sorted(
+                {p["position"] for p in players if p["position"] and p["selection"]}
+            )
+        ],
         "formation": context.formation,
         "previous_formation": context.previous_formation,
         "changed_from_previous": [
@@ -169,6 +205,22 @@ def enrich(e: Evidence) -> dict:
             if matches
             else None,
             "selection": selection(context, cutoff),
+            "workload": {
+                str(n): {
+                    "matches": len(window),
+                    "extra_time_or_shootout": sum(
+                        r.finish != "regulation" for r in window
+                    ),
+                }
+                for n in (7, 14, 30)
+                for window in [
+                    [
+                        r
+                        for r in matches
+                        if e.fixture.kickoff - timedelta(days=n) <= r.kickoff
+                    ]
+                ]
+            },
             "recent": form(recent),
             "home_split": form([r for r in recent if r.venue_side == "home"]),
             "away_split": form([r for r in recent if r.venue_side == "away"]),
