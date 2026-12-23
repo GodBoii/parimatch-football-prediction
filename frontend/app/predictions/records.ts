@@ -10,7 +10,13 @@ const recent = z.array(z.object({
   date: z.string(), opponent: z.string(),
   score_for_against: z.tuple([z.number(), z.number()]),
 }));
+const quality = z.object({
+  xg: z.number().nullable(), xga: z.number().nullable(),
+  coverage: z.number(), conceded_coverage: z.number(),
+  rest: z.number().nullable(), starters: z.number(),
+});
 const record = z.object({
+  quality: z.object({home: quality, away: quality}).optional(),
   id: z.string().regex(/^\d+$/), home: z.string(), away: z.string(), competition: z.string(),
   home_logo: z.string().nullable().optional(), away_logo: z.string().nullable().optional(),
   kickoff: z.string().datetime({ offset: true }), created: z.string().datetime({ offset: true }),
