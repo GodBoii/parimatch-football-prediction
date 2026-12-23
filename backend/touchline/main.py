@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import benchmarks
+from . import benchmarks, checkpoints
 from .analyst import explain
 from .feed import EspnFeed, ProviderError
 from .live_picks import record_live
@@ -49,12 +49,14 @@ async def lifespan(app: FastAPI):
     app.state.feed = EspnFeed()
     app.state.store = RunStore(Path(os.environ.get("DATABASE_PATH", "data/touchline.sqlite3")))
     benchmarks.initialize(app.state.store.path)
+    monitor = asyncio.create_task(checkpoints.monitor(app.state.store, app.state.feed))
     refresh = asyncio.create_task(refresh_scores(app.state.store, app.state.feed))
     try:
         yield
     finally:
         refresh.cancel()
-        await asyncio.gather(refresh, return_exceptions=True)
+        monitor.cancel()
+        await asyncio.gather(monitor, refresh, return_exceptions=True)
         await run_in_threadpool(app.state.feed.close)
 
 
@@ -113,7 +115,12 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
             ))
             return
         stage("forecast")
-        forecast = predict(evidence)
+        forecast = predict(evidence, store.path)
+        if datetime.now(UTC) >= fixture.kickoff:
+            store.save(FinishedRun(**base, status="failed", stage=run.stage,
+                                   message="Kickoff passed before the forecast was ready."))
+            return
+        checkpoints.record(store.path, evidence, forecast)
         run = run.model_copy(update={"evidence": evidence, "forecast": forecast})
         stage("analysis")
         if os.getenv("TOUCHLINE_MATCH_PICKS") == "1" and (evidence.home_results or evidence.away_results):
@@ -122,7 +129,7 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
             except Exception:
                 LOGGER.exception("Could not record independent predictions for %s", fixture.id)
         if forecast is None:
-            if any(r["variant"] == "live" for r in benchmarks.results(store.path, fixture.id)):
+            if any(r["variant"] in ("live", benchmarks.phase(fixture, as_of)) for r in benchmarks.results(store.path, fixture.id)):
                 store.save(FinishedRun(**base, status="completed", stage=run.stage, evidence=evidence,
                                        report_status="unavailable"))
                 return
@@ -135,6 +142,12 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
             return
 
         report, report_status = explain(evidence, forecast, run.id, record_update)
+        # The independent forecast and all model calls finish before any comparison.
+        if datetime.now(UTC) < fixture.kickoff:
+            from .schemas import Polymarket
+            market = feed.comparison(fixture)
+            if isinstance(market, Polymarket):
+                evidence = evidence.model_copy(update={"polymarket": market})
         store.save(FinishedRun(
             **base, status="completed", stage=run.stage, evidence=evidence, forecast=forecast,
             analysis=run.analysis if report_status == "agno" else "", tools=run.tools, usage=run.usage,
