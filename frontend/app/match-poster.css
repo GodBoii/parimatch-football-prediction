@@ -14,7 +14,7 @@
   background:linear-gradient(90deg,#102b6ad9, #10307c70 31%,transparent 60%),url(/ground.svg) center / 100% 100%;
 }
 .scoreboard {margin:0 0 1% 4%;color:white}
-.scoreboard h1 {
+.scoreboard h2 {
   font:700 clamp(2.6rem,5.4vw,4.7rem)/1 var(--display);
   margin:0 0 16px;letter-spacing:-.025em;
   text-shadow:0 .07em #101e60;
@@ -56,7 +56,7 @@
   .match-poster {min-height:clamp(126px,32vw,165px);margin-bottom:18px}
   .pitch {background-size:auto,155% 100%;background-position:right}
   .scoreboard {max-width:44%}
-  .scoreboard h1 {font-size:clamp(1.65rem,7.7vw,2.4rem);margin-bottom:10px;line-height:.96}
+  .scoreboard h2 {font-size:clamp(1.65rem,7.7vw,2.4rem);margin-bottom:10px;line-height:.96}
   .practice {height:min(97%,32vw);right:0}
   .kick-score {font-size:.72rem;gap:5px;padding:5px 7px}
   .kick-score div {gap:0}
