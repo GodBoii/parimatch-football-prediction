@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { CalendarDays, ChevronLeft, CircleAlert, MapPin } from "lucide-react";
 import { api, isActive, parseRun, type Run } from "../../api";
 import { Kickoff, ForecastView, RunProgress } from "../../analysis";
+import { localDate } from "../../dates";
 import { snapshot } from "../../snapshot";
 import { MatchPage, MatchReport } from "../report";
 import { Crest } from "../../match-ui";
@@ -81,10 +82,16 @@ function StreamedAnalysis({ runId }: { runId: string }) {
 
   const run = view.kind === "ready" ? view.run : null;
   const fixture = saved?.fixture ?? run?.fixture;
+  const returnTo = new URLSearchParams();
+  if (saved) returnTo.set("source", "saved");
+  if (fixture) {
+    returnTo.set("fixture", fixture.id);
+    if (!saved) returnTo.set("day", localDate(new Date(fixture.kickoff)));
+  }
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <main className="shell run-page" id="main-content" tabIndex={-1}>
-      <div className="report-nav"><Link prefetch={false} href={saved ? "/?source=saved" : "/"} className="back-link"><ChevronLeft size={18} /> Fixtures</Link>
+      <div className="report-nav"><Link prefetch={false} href={returnTo.size ? "/?" + returnTo : "/"} className="back-link"><ChevronLeft size={18} /> Fixtures</Link>
         <Link prefetch={false} href={saved ? "/predictions?source=saved" : "/predictions"} className="back-link">Prediction results</Link>
       </div>
       {fixture ? <header className="run-heading">
