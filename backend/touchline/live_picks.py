@@ -1,19 +1,22 @@
 """Live evidence enrichment and independent predictions for a scheduled fixture."""
 
 import asyncio
+import json
 import logging
 import math
 import os
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 
 from .analyst import fixture_tools, result_summary
-from .benchmarks import Entry, results, save
+from .benchmarks import Entry, phase, results, save
 from .feed import ESPN, formation, roster_for, starting_lineup
 from .match_sources import object_rows, object_value
-from .picks import MODEL, MODELS, decide, enrich
+from .picks import MODEL, MODELS, PROMPT_VERSION, decide, enrich
 from .schemas import Evidence, Forecast, Result
 
 LOG = logging.getLogger(__name__)
@@ -26,13 +29,20 @@ def price_history(summary: dict) -> list[dict]:
         market = object_value(row.get("moneyline"))
         prices = {
             side: {
-                stage: object_value(object_value(market.get(side)).get(stage)).get("odds")
+                stage: object_value(object_value(market.get(side)).get(stage)).get(
+                    "odds"
+                )
                 for stage in ("open", "current", "close")
             }
             for side in ("home", "draw", "away")
         }
         if any(any(values.values()) for values in prices.values()):
-            lines.append({"provider": object_value(row.get("provider")).get("name"), "odds": prices})
+            lines.append(
+                {
+                    "provider": object_value(row.get("provider")).get("name"),
+                    "odds": prices,
+                }
+            )
     return lines
 
 
@@ -45,7 +55,10 @@ def distance_km(venue: dict, e: Evidence) -> int | None:
         return None
     a, b = math.radians(lat), math.radians(e.weather.latitude)
     delta = math.radians(lon - e.weather.longitude)
-    h = math.sin((a - b) / 2) ** 2 + math.cos(a) * math.cos(b) * math.sin(delta / 2) ** 2
+    h = (
+        math.sin((a - b) / 2) ** 2
+        + math.cos(a) * math.cos(b) * math.sin(delta / 2) ** 2
+    )
     return round(12742 * math.asin(math.sqrt(min(1, h))))
 
 
@@ -56,14 +69,21 @@ def table_facts(summary: dict, e: Evidence) -> dict:
         teams = {}
         for entry in entries:
             key = str(object_value(entry.get("team")).get("id") or entry.get("id"))
-            stats = {s.get("name"): s.get("value") for s in object_rows(entry.get("stats"))}
-            if all(type(stats.get(k)) in (float, int) for k in ("gamesPlayed", "ties", "points")):
+            stats = {
+                s.get("name"): s.get("value") for s in object_rows(entry.get("stats"))
+            }
+            if all(
+                type(stats.get(k)) in (float, int)
+                for k in ("gamesPlayed", "ties", "points")
+            ):
                 teams[key] = stats
         if not {e.fixture.home.id, e.fixture.away.id} <= teams.keys():
             continue
         played = sum(t["gamesPlayed"] for t in teams.values())
         if played:
-            facts["table_draw_rate"] = round(sum(t["ties"] for t in teams.values()) / played, 4)
+            facts["table_draw_rate"] = round(
+                sum(t["ties"] for t in teams.values()) / played, 4
+            )
         for side, matches in (("home", e.home_results), ("away", e.away_results)):
             facts[side + "_opponent_points_per_match"] = {
                 m.opponent: round(t["points"] / t["gamesPlayed"], 2)
@@ -75,27 +95,54 @@ def table_facts(summary: dict, e: Evidence) -> dict:
 
 
 async def previous_match(
-    client: httpx.AsyncClient, match: Result, team_id: str, starters: list[str], e: Evidence
+    client: httpx.AsyncClient,
+    match: Result,
+    team_id: str,
+    starters: list[str],
+    e: Evidence,
 ) -> dict:
-    response = await client.get(f"{ESPN}/all/summary", params={"event": match.id}, timeout=4)
+    response = await client.get(
+        f"{ESPN}/all/summary", params={"event": match.id}, timeout=4
+    )
     raw = response.raise_for_status().json()
     if raw["header"]["id"] != match.id:
         raise ValueError("Previous fixture mismatch")
+    game = raw["header"]["competitions"][0]
+    if game["status"]["type"]["name"] != "STATUS_FULL_TIME" or {
+        str(c["team"]["id"]) for c in game["competitors"]
+    } != {team_id, match.opponent_id}:
+        raise ValueError("Unverified regulation stats")
     facts = {"date": match.kickoff.date().isoformat(), "opponent": match.opponent}
     info = object_value(raw.get("gameInfo"))
-    facts["officials"] = [o.get("displayName") or o.get("fullName") for o in object_rows(info.get("officials"))]
-    facts["straight_line_km_to_upcoming_location"] = distance_km(object_value(info.get("venue")), e)
+    facts["officials"] = [
+        o.get("displayName") or o.get("fullName")
+        for o in object_rows(info.get("officials"))
+    ]
+    facts["straight_line_km_to_upcoming_location"] = distance_km(
+        object_value(info.get("venue")), e
+    )
     for row in object_rows(object_value(raw.get("boxscore")).get("teams")):
         key = str(object_value(row.get("team")).get("id"))
         if key in (team_id, match.opponent_id):
             facts["for" if key == team_id else "against"] = {
-                s["name"]: s.get("displayValue")
+                s["name"]: float(str(s["displayValue"]).rstrip("%"))
                 for s in object_rows(row.get("statistics"))
-                if s.get("name")
+                if str(s.get("displayValue", ""))
+                .rstrip("%")
+                .replace(".", "", 1)
+                .isdigit()
+                and s.get("name")
                 in (
                     "expectedGoals",
                     "xG",
                     "totalShots",
+                    "shotsInsideBox",
+                    "bigChances",
+                    "wonCorners",
+                    "expectedAssists",
+                    "nonPenaltyExpectedGoals",
+                    "accurateCrosses",
+                    "setPieceGoals",
                     "shotsOnTarget",
                     "possessionPct",
                     "yellowCards",
@@ -111,7 +158,33 @@ async def previous_match(
     return facts
 
 
-async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast | None, summary: dict) -> dict:
+def performance(rows):
+    output = {}
+    for key in ("for", "against"):
+        stats = [item[key] for item in rows if key in item]
+        paired = [
+            (s.get("xG", s.get("expectedGoals")), s.get("totalShots")) for s in stats
+        ]
+        xg = [v for v, _ in paired if v is not None]
+        shots = [(v, n) for v, n in paired if v is not None and n]
+        output[key] = {
+            "matches": len(stats),
+            "xg_matches": len(xg),
+            "mean_xg": round(sum(xg) / len(xg), 3) if xg else None,
+            "xg_per_shot": round(sum(v for v, n in shots) / sum(n for v, n in shots), 3)
+            if shots
+            else None,
+        }
+    return output
+
+
+async def live_facts(
+    client: httpx.AsyncClient,
+    e: Evidence,
+    forecast: Forecast | None,
+    summary: dict,
+    path: Path | None = None,
+) -> dict:
     f = e.fixture
     tools = fixture_tools(e, forecast)
     facts = {
@@ -123,7 +196,7 @@ async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast 
         "snapshot_time": e.collected_at.isoformat(),
         "history": tools["get_team_history"](),
         "venue_weather": tools["get_venue_weather"](),
-        "team_context": tools["get_squad_context"](),
+        "prompt_version": PROMPT_VERSION,
         "observations": enrich(e),
         "table": table_facts(summary, e),
         "assessment": (
@@ -140,37 +213,78 @@ async def live_facts(client: httpx.AsyncClient, e: Evidence, forecast: Forecast 
         detail = facts["observations"][side]
         detail["confirmed_lineup"] = starters
         detail["recent_results"] = [result_summary(r) for r in recent[:8]]
+
+        async def collect(i, match, team=team, starters=starters):
+            if path and i:
+                with closing(sqlite3.connect(path)) as db:
+                    db.execute(
+                        "CREATE TABLE IF NOT EXISTS match_stats (id TEXT, team TEXT, payload TEXT, PRIMARY KEY(id,team))"
+                    )
+                    row = db.execute(
+                        "SELECT payload FROM match_stats WHERE id=? AND team=?",
+                        (match.id, team.id),
+                    ).fetchone()
+                if row:
+                    result = json.loads(row[0])
+                    return result
+            result = await previous_match(
+                client, match, team.id, starters if i == 0 else [], e
+            )
+            if path and i and "for" in result and "against" in result:
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(
+                        "INSERT OR IGNORE INTO match_stats VALUES (?,?,?)",
+                        (
+                            match.id,
+                            team.id,
+                            json.dumps(
+                                {
+                                    k: v
+                                    for k, v in result.items()
+                                    if k != "straight_line_km_to_upcoming_location"
+                                }
+                            ),
+                        ),
+                    )
+            return result
+
         prior = await asyncio.gather(
-            *(
-                previous_match(client, match, team.id, starters if i == 0 else [], e)
-                for i, match in enumerate(recent[:3])
-            ),
+            *(collect(i, match) for i, match in enumerate(recent[:10])),
             return_exceptions=True,
         )
         detail["prior_stats"] = [item for item in prior if isinstance(item, dict)]
+        detail["performance"] = performance(detail["prior_stats"])
         if len(detail["prior_stats"]) < len(prior):
             LOG.warning("Partial prior match stats for %s %s", f.id, side)
     return facts
 
 
-async def record_live(path: Path, e: Evidence, forecast: Forecast | None, summary: dict) -> None:
-    existing = {r["model"] for r in results(path, e.fixture.id) if r["variant"] == "live"}
+async def record_live(
+    path: Path, e: Evidence, forecast: Forecast | None, summary: dict
+) -> None:
+    stage = phase(e.fixture, e.collected_at)
+    existing = {
+        r["model"] for r in results(path, e.fixture.id) if r["variant"] == stage
+    }
     needed = [
         m
         for m in MODELS
-        if m not in existing and os.getenv("GEMINI_API_KEY" if m == MODEL else "OPENROUTER_API_KEY")
+        if m not in existing
+        and os.getenv("GEMINI_API_KEY" if m == MODEL else "OPENROUTER_API_KEY")
     ]
     if not needed:
         return
     async with httpx.AsyncClient(timeout=22) as client:
-        facts = await live_facts(client, e, forecast, summary)
+        facts = await live_facts(client, e, forecast, summary, path)
         if datetime.now(UTC) >= e.fixture.kickoff:
             return
 
         async def record(model: str) -> None:
             try:
                 async with asyncio.timeout(26):
-                    pick, probabilities, preview = await decide(client, model, facts, report=True)
+                    pick, probabilities, preview = await decide(
+                        client, model, facts, report=True
+                    )
                 now = datetime.now(UTC)
                 if now < e.fixture.kickoff:
                     save(
@@ -178,15 +292,19 @@ async def record_live(path: Path, e: Evidence, forecast: Forecast | None, summar
                         [
                             Entry(
                                 fixture=e.fixture,
-                                variant="live",
+                                variant=stage,
                                 model=model,
                                 created=now,
                                 facts={
                                     "input": facts,
                                     "match_evidence": e.model_dump(
-                                        mode="json", exclude={"home_history", "away_history", "polymarket"},
+                                        mode="json",
+                                        exclude={
+                                            "home_history",
+                                            "away_history",
+                                            "polymarket",
+                                        },
                                     ),
-                                    "excluded_bookmaker_prices": price_history(summary),
                                     "preview": preview,
                                 },
                                 pick=pick,
@@ -203,6 +321,11 @@ async def record_live(path: Path, e: Evidence, forecast: Forecast | None, summar
                 IndexError,
                 AttributeError,
             ) as exc:
-                LOG.warning("Independent forecast failed for %s %s (%s)", e.fixture.id, model, type(exc).__name__)
+                LOG.warning(
+                    "Independent forecast failed for %s %s (%s)",
+                    e.fixture.id,
+                    model,
+                    type(exc).__name__,
+                )
 
         await asyncio.gather(*(record(m) for m in needed))
