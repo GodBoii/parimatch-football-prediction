@@ -34,3 +34,7 @@
   .pick-board td[data-label] small { grid-column: 1 / -1; }
   .pick-board td[data-label="Home / Draw / Away"] { grid-template-columns: 1fr; gap: 4px; text-align: left; }
 }
+.benchmark summary { cursor: pointer; padding: 14px 0; font-weight: 700; line-height: 1.45; }
+.benchmark { border-block: 1px solid var(--line); }
+.benchmark td:not(:first-child) { font-variant-numeric: tabular-nums; }
+.benchmark tr:nth-child(2), .benchmark tr:last-child { background: var(--raised); }
