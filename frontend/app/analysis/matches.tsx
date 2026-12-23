@@ -22,7 +22,11 @@ export function AnalysisMatches() {
   if (state.kind === "error") return <div role="alert" className="list-state">Couldn’t load matches. <button className="small-button" onClick={retry}>Retry</button></div>;
   const byMatch = new Map<string, Row>();
   for (const row of state.rows) {
-    if (!byMatch.has(row.id) || row.variant === "live") byMatch.set(row.id, row);
+    const previous = byMatch.get(row.id);
+    if (!previous || (previous.retrospective && !row.retrospective) ||
+      (previous.retrospective === row.retrospective && Date.parse(row.created) > Date.parse(previous.created))) {
+      byMatch.set(row.id, row);
+    }
   }
   const now = Date.now();
   const matches = [...byMatch.values()].sort((a,b) => {
