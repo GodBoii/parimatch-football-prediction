@@ -10,7 +10,7 @@ import { Chances } from "../spotlight";
 import type { Snapshot } from "../snapshot";
 import { methods, pickName, usePredictions, type Method, type Row } from "../predictions/records";
 
-const choices: Method[] = ["live", "original", "enriched", "independent"];
+const choices: Method[] = ["10m", "60m", "6h", "24h", "48h", "early", "live", "original", "enriched", "independent", "baseline"];
 
 function Form({row, side}: {row: Row; side: "home" | "away"}) {
   const matches = row.form?.[side] ?? [];
@@ -76,7 +76,7 @@ export function MatchReport({id, embedded = false, saved}: {id: string; embedded
   if (state.kind === "error") return <p role="alert" className="list-state">Couldn’t load predictions. <button className="small-button" onClick={retry}>Retry</button></p>;
   const variants = choices.filter(v => state.rows.some(r => r.variant === v));
   const selected = choice && variants.includes(choice) ? choice : variants[0];
-  const rows = state.rows.filter(r => r.variant === selected).sort((a,b) => a.model.localeCompare(b.model));
+  const rows = state.rows.filter(r => r.variant === selected).sort((a,b) => Number(b.model === "Touchline v2") - Number(a.model === "Touchline v2") || a.model.localeCompare(b.model));
   const row = rows[0];
   if (!row) return <p className="list-state">No match predictions have been saved yet.</p>;
   const first = rows.find(r => r.model.startsWith("Model 1"));
@@ -88,6 +88,7 @@ export function MatchReport({id, embedded = false, saved}: {id: string; embedded
     {variants.length > 1 && <div className="review-options" role="group" aria-label="Saved predictions">
       {variants.map(v => <button key={v} aria-pressed={selected === v} onClick={() => setChoice(v)}>{methods[v]}</button>)}
     </div>}
+    {rows.some(item => item.model === "Touchline v2") && <p className="review-note">Touchline v2 · {methods[selected]} before kickoff · External forecasts and odds carry 0% weight. Other picks are shown for comparison.</p>}
     {row.retrospective && <p className="review-note">This review was made after the final whistle.</p>}
     <div className="review-picks">{rows.map(item => <Prediction row={item} key={item.model}/>)}</div>
     {rows.length === 1 && <p className="review-note">Only one prediction is available for this match.</p>}
