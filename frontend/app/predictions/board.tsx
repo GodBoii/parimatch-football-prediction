@@ -20,7 +20,15 @@ function summary(rows: Row[]) {
   return Array.from(groups, ([key, group]) => {
     const hits = group.filter((r) => r.hit).length;
     const total = group.filter((r) => r.hit !== null).length;
-    return { key, first: group[0], hits, total, pending: group.length - total };
+    const losses = group.flatMap(({score, probabilities, hit}) => {
+      if (!score || !probabilities || hit === null) return [];
+      const [home, away] = score.split(/[–-]/).map(Number);
+      if (!Number.isFinite(home) || !Number.isFinite(away)) return [];
+      const actual = home === away ? "draw" : home > away ? "home" : "away";
+      return [-Math.log(Math.max(1e-15, probabilities[actual]))];
+    });
+    const loss = losses.length ? (losses.reduce((a,b) => a+b, 0) / losses.length).toFixed(3) : "—";
+    return { key, first: group[0], hits, total, loss, pending: group.length - total };
   }).sort(
     (a, b) =>
       Number(!a.total) - Number(!b.total) ||
@@ -129,7 +137,7 @@ export function PredictionBoard() {
             Saved fixtures have no final scores. <Link href="/predictions">See live results</Link>
           </>
         ) : (
-          "Only finished games count toward accuracy. Replays are picks made after the final whistle."
+          "Only settled games count. Lower log loss means better probability estimates. Replays were made after kickoff."
         )}
       </p>
       <div className="pick-filters">
@@ -170,13 +178,14 @@ export function PredictionBoard() {
                   <tr>
                     <th>Model and review</th>
                     <th>Accuracy</th>
+                    <th>Log loss</th>
                     <th>Hits</th>
                     <th>Misses</th>
                     <th>Pending</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {summary(rows).map(({ key, first, hits, total, pending }) => (
+                  {summary(rows).map(({ key, first, hits, total, loss, pending }) => (
                     <tr key={key}>
                       <td>
                         <Method row={first} />
@@ -184,6 +193,7 @@ export function PredictionBoard() {
                       <td data-label="Accuracy">
                         <strong>{total ? percent(hits / total) : "—"}</strong>
                       </td>
+                      <td data-label="Log loss">{loss}</td>
                       <td data-label="Hits">{hits}</td>
                       <td data-label="Misses">{total - hits}</td>
                       <td data-label="Pending">{pending}</td>
