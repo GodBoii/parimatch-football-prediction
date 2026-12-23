@@ -364,6 +364,9 @@ class EspnFeed:
         self.fpl = lru_cache(maxsize=1)(lambda window: public_json(self.client, FPL_URL))
         self.schedule = lru_cache(maxsize=512)(self._fetch_schedule)
 
+    def comparison(self, fixture: Fixture):
+        return optional_data("Polymarket", lambda: polymarket_context(self.client, fixture))
+
     def close(self) -> None:
         for pool in (self.recent_pool, self.context_pool, self.archive_pool):
             pool.shutdown(cancel_futures=True)
@@ -546,7 +549,6 @@ class EspnFeed:
             (side.id, year): self.recent_pool.submit(load_season, side, year)
             for year in recent_years for side in sides
         }
-        market_future = self.context_pool.submit(optional_data, "Polymarket", lambda: polymarket_context(self.client, fixture))
         directory = None
         if fixture.competition_key == "eng.1":
             directory = self.context_pool.submit(
@@ -600,7 +602,7 @@ class EspnFeed:
         archived, archive_pending = wait(archive.values(), timeout=max(0, min(deadline, started + ARCHIVE_TIMEOUT) - monotonic()))
         for future in archive_pending:
             future.cancel()
-        source_futures = [*recent.values(), market_future, weather_future, staff, *staff_by_team.values(), *rosters.values(), *formations.values()]
+        source_futures = [*recent.values(), weather_future, staff, *staff_by_team.values(), *rosters.values(), *formations.values()]
         if reports is not None:
             source_futures.append(reports)
         completed, pending = wait(source_futures, timeout=max(0, deadline - monotonic()))
@@ -645,7 +647,6 @@ class EspnFeed:
                 if ids:
                     for player in context.players:
                         player.previous_start = player.id in ids
-        market = completed_data(market_future, completed)
         weather = completed_data(weather_future, completed)
 
         home_history, home_results = histories[fixture.home.id]
@@ -673,11 +674,9 @@ class EspnFeed:
                 missing.append(f"{side.name}'s latest forecast result is over 60 days old.")
         if weather is None:
             missing.append("Kickoff weather is unavailable.")
-        if market is None:
-            missing.append("A complete active Polymarket 90-minute market could not be verified.")
         return Evidence(
             fixture=fixture, collected_at=as_of, home_results=home_results, away_results=away_results,
             home_lineup=home_lineup, away_lineup=away_lineup, news=news, missing=missing,
             home_history=home_history, away_history=away_history, home_context=home_context, away_context=away_context,
-            venue_context=venue, weather=weather, polymarket=market,
+            venue_context=venue, weather=weather,
         )
