@@ -25,6 +25,7 @@ from .schemas import (
     MatchList,
     ModelComparison,
     ModelUsage,
+    Polymarket,
     Stage,
     ToolActivity,
     ToolName,
@@ -123,9 +124,10 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
         checkpoints.record(store.path, evidence, forecast)
         run = run.model_copy(update={"evidence": evidence, "forecast": forecast})
         stage("analysis")
-        if os.getenv("TOUCHLINE_MATCH_PICKS") == "1" and (evidence.home_results or evidence.away_results):
+        if evidence.home_results or evidence.away_results:
             try:
-                asyncio.run(record_live(store.path, evidence, forecast, summary))
+                asyncio.run(record_live(store.path, evidence, forecast, summary,
+                                        allow_ai=os.getenv("TOUCHLINE_MATCH_PICKS") == "1"))
             except Exception:
                 LOGGER.exception("Could not record independent predictions for %s", fixture.id)
         if forecast is None:
@@ -144,7 +146,6 @@ def analyze(run: ActiveRun, summary: dict, feed: EspnFeed, store: RunStore) -> N
         report, report_status = explain(evidence, forecast, run.id, record_update)
         # The independent forecast and all model calls finish before any comparison.
         if datetime.now(UTC) < fixture.kickoff:
-            from .schemas import Polymarket
             market = feed.comparison(fixture)
             if isinstance(market, Polymarket):
                 evidence = evidence.model_copy(update={"polymarket": market})
