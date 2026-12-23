@@ -21,7 +21,7 @@ const record = z.object({
   home_logo: z.string().nullable().optional(), away_logo: z.string().nullable().optional(),
   kickoff: z.string().datetime({ offset: true }), created: z.string().datetime({ offset: true }),
   variant: z.enum(["original", "independent", "enriched", "live", "baseline", "early", "48h", "24h", "6h", "60m", "10m"]),
-  model: z.enum(["gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free", "Poisson", "Recent form", "Touchline v2"]),
+  model: z.enum(["gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free", "Poisson", "Recent form", "Touchline v2", "Touchline v3"]),
   pick: side, retrospective: z.boolean(),
   probabilities: z.object({ home: chance, draw: chance, away: chance }).nullable(),
   hit: z.boolean().nullable(), score: z.string().nullable(),
@@ -47,29 +47,29 @@ export const methods = {
 };
 export type Method = keyof typeof methods;
 export type Row = Omit<z.infer<typeof record>, "model" | "variant"> & {
-  model: "Model 1" | "Model 2" | "Model 1 (legacy)" | "Model 1 (NVIDIA)" | "Touchline v2" | "Recent form" | "Poisson"; variant: Method;
+  model: "Reasoning model" | "Decision model" | "Reasoning model (legacy)" | "NVIDIA" | "Touchline model (v2)" | "Touchline model" | "Recent form" | "Poisson"; variant: Method;
 };
 type State = {kind: "loading"} | {kind: "error"} | {kind: "ready"; rows: Row[]};
 
 function parseRows(data: unknown): Row[] {
   return record.array().parse(data).flatMap((row): Row[] => {
     const labels = {
-      "Touchline v2": "Touchline v2", "Recent form": "Recent form", "Poisson": "Poisson",
-      "gemini-decision-1": "Model 2",
-      "meta/muse-ember-1.1": "Model 1",
-      "meta/muse-ember-1.1:free": "Model 1 (legacy)",
-      "nvidia/nemotron-3.5-super-vl:free": "Model 1 (NVIDIA)",
+      "Touchline v3": "Touchline model", "Touchline v2": "Touchline model (v2)", "Recent form": "Recent form", "Poisson": "Poisson",
+      "gemini-decision-1": "Decision model",
+      "meta/muse-ember-1.1": "Reasoning model",
+      "meta/muse-ember-1.1:free": "Reasoning model (legacy)",
+      "nvidia/nemotron-3.5-super-vl:free": "NVIDIA",
     } as const;
     return [{ ...row, variant: row.variant, model: labels[row.model] }];
   });
 }
 
-// The bundled benchmark includes Model 2 probabilities, but no final scores.
+// The bundled benchmark includes Decision model probabilities, but no final scores.
 const savedRows = snapshot.map(({fixture, chances, picks, created}): Row => ({
   id: fixture.id, competition: fixture.competition, kickoff: fixture.kickoff, created,
   home: fixture.home.name, away: fixture.away.name,
   home_logo: fixture.home.logo, away_logo: fixture.away.logo,
-  model: "Model 2", variant: "saved", pick: picks[0], probabilities: chances,
+  model: "Decision model", variant: "saved", pick: picks[0], probabilities: chances,
   retrospective: false, hit: null, score: null,
 }));
 
