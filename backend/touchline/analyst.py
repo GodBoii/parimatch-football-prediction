@@ -256,11 +256,6 @@ def local_report(results: ToolResults) -> AnalystReport:
         drivers.append(f"Kickoff forecast for {place} at {weather['precision']} level. {', '.join(conditions)}.")
     elif (venue := venue_weather["venue"]) and venue.get("name"):
         drivers.append(f"The match is at {venue['name']}.")
-    if market := results["get_polymarket_context"]["market"]:
-        market_prices = ", ".join(f"{market[side]['price'] * 100:.1f}¢" for side in ("home", "draw", "away"))
-        indicative = any(market[side]["source"] == "Gamma indicative price" for side in outcomes)
-        source = "Prices include Gamma indicative quotes." if indicative else "Prices are CLOB midpoints."
-        drivers.append(f"Polymarket home, draw, and away prices were {market_prices}. {source}")
     return AnalystReport(summary=summary, drivers=drivers, uncertainties=team_data["missing"])
 
 
