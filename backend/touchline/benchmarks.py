@@ -23,7 +23,7 @@ class Entry(BaseModel):
     fixture: Fixture
     model: Literal[
         "gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free",
-        "nvidia/nemotron-3.5-super-vl:free", "Poisson", "Touchline v2", "Recent form",
+        "nvidia/nemotron-3.5-super-vl:free", "Poisson", "Touchline v2", "Touchline v3", "Recent form",
     ]
     variant: Literal["original", "independent", "enriched", "live", "baseline", "early", "48h", "24h", "6h", "60m", "10m"]
     created: AwareDatetime
@@ -115,7 +115,7 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
         if detail:
             saved = json.loads(detail)
             facts = saved.get("input", saved)
-            if r["model"] == "Touchline v2":
+            if r["model"] in ("Touchline v2", "Touchline v3"):
                 research = snapshots.get(r["variant"],{})
                 if research.get("snapshot_time") == saved.get("snapshot"):
                     facts = research
