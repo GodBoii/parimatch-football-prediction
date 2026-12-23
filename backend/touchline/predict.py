@@ -109,7 +109,15 @@ def predict(evidence: Evidence, path: Path | None = None) -> Forecast | None:
         int(f.kickoff.timestamp()), f.competition, f.home.id, f.away.id, f.neutral
     )
     model = Ensemble(rows)
-    p = model.probabilities([features])[0]
+    if f.neutral:
+        # Learned intercepts can favor the first-listed team even with a zero venue feature.
+        reverse = ratings.features(
+            int(f.kickoff.timestamp()), f.competition, f.away.id, f.home.id, True
+        )
+        forward, backward = model.probabilities([features, reverse])
+        p = (forward + backward[::-1]) / 2
+    else:
+        p = model.probabilities([features])[0]
     return Forecast(
         model="Touchline v2",
         home=p[0],
