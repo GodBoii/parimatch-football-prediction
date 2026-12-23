@@ -8,13 +8,13 @@ import type { Snapshot } from "./snapshot";
 const sides = ["home", "draw", "away"] as const;
 
 export function Chances({ saved }: { saved: Snapshot }) {
-  const { chances, picks, fixture } = saved;
-  const favorite = picks[0];
+  const { fixture, predictions } = saved;
+  const { pick: favorite, probabilities: chances, model } = predictions[0];
   return (
     <div className="chances">
       <div className="stat-title">
         <ChartNoAxesColumn size={17} />
-        Win probability <small>Decision model</small>
+        Outcome probabilities <small>{model}</small>
       </div>
       <div className="split" aria-hidden="true">
         {sides.map((side) => (
