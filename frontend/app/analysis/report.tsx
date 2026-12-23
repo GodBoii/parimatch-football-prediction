@@ -6,9 +6,8 @@ import { useState } from "react";
 import { ChevronLeft, Check } from "lucide-react";
 import { MatchEvidence } from "./[runId]/match-evidence";
 import { Badge } from "./matches";
-import { Chances } from "../spotlight";
 import type { Snapshot } from "../snapshot";
-import { methods, pickName, usePredictions, type Method, type Row } from "../predictions/records";
+import { methods, pickName, savedRows, usePredictions, type Method, type Row } from "../predictions/records";
 
 const choices: Method[] = ["10m", "60m", "6h", "24h", "48h", "early", "live", "original", "enriched", "independent", "baseline"];
 
@@ -63,14 +62,10 @@ export function MatchReport({id, embedded = false, saved}: {id: string; embedded
   const {state, retry} = usePredictions(id);
   const requested = useSearchParams().get("view");
   const [choice, setChoice] = useState<Method | undefined>(() => choices.find(v => v === requested));
-  if (saved && (state.kind !== "ready" || !state.rows.length)) {
-    const pick = saved.picks[0];
-    return <section className="review-pick saved-forecast">
-      <h2>Saved prediction</h2>
-      <strong>{pick === "draw" ? "Draw" : saved.fixture[pick].name + " win"}</strong>
-      <Chances saved={saved}/>
-      {state.kind === "error" && <p>Extra match details are unavailable. <button className="small-button" onClick={retry}>Retry</button></p>}
-    </section>;
+  if (saved && (state.kind !== "ready" || !state.rows.some(r => r.model === "Touchline model"))) {
+    return <div className="review-picks">
+      {savedRows.filter(r => r.id === id).map(row => <Prediction row={row} key={row.model}/>)}
+    </div>;
   }
   if (state.kind === "loading") return <p role="status" className="list-state">Opening analysis…</p>;
   if (state.kind === "error") return <p role="alert" className="list-state">Couldn’t load predictions. <button className="small-button" onClick={retry}>Retry</button></p>;
