@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { CalendarDays, ChartColumn, History, Trophy } from "lucide-react";
+import { CalendarDays, ChartColumn, History, Trophy, ChevronDown } from "lucide-react";
 
 const sections = [
   { id: "fixtures", label: "Fixtures", Icon: CalendarDays },
@@ -44,16 +44,38 @@ export function WorkspaceTabs() {
       <div className="shell topbar-inner">
         <Link prefetch={false} className="wordmark" href={destination("fixtures")} aria-label="Touchline home">
           <span className="brand-mark" aria-hidden="true" />
-          touchline
+          Touchline
         </Link>
         <nav aria-label="Workspace">
           {sections.map(({ id, label, Icon }) => (
             <Link prefetch={false} key={id} href={destination(id)} aria-current={active === id ? "page" : undefined}>
-              <Icon size={25} strokeWidth={2.8} />
+              <Icon size={20} strokeWidth={2} />
               {label}
             </Link>
           ))}
         </nav>
+        <div className="source" data-saved={saved}>
+          <label>
+            <select
+              aria-label="Fixture source"
+              value={saved ? "saved" : "live"}
+              onChange={(e) => {
+                const url = new URL(window.location.href);
+                if (path.startsWith("/analysis/")) {
+                  url.pathname = "/";
+                  url.search = "?tab=analysis";
+                }
+                if (e.target.value === "saved") url.searchParams.set("source", "saved");
+                else url.searchParams.delete("source");
+                window.location.assign(url);
+              }}
+            >
+              <option value="saved">Saved fixtures</option>
+              <option value="live">Live workspace</option>
+            </select>
+            <ChevronDown size={15} />
+          </label>
+        </div>
       </div>
     </header>
   );
