@@ -143,6 +143,14 @@ async def previous_match(
                     "nonPenaltyExpectedGoals",
                     "accurateCrosses",
                     "setPieceGoals",
+                    "expectedGoalsOnTarget",
+                    "progressivePasses",
+                    "progressiveCarries",
+                    "finalThirdEntries",
+                    "ppda",
+                    "bigChancesCreated",
+                    "shotsOnPost",
+                    "shotsOutsideBox",
                     "shotsOnTarget",
                     "possessionPct",
                     "yellowCards",
@@ -169,6 +177,14 @@ def performance(rows):
         shots = [(v, n) for v, n in paired if v is not None and n]
         output[key] = {
             "matches": len(stats),
+            "observed_means": {
+                name: {
+                    "mean": round(sum(values) / len(values), 2),
+                    "sample": len(values),
+                }
+                for name in sorted({k for row in stats for k in row})
+                for values in [[row[name] for row in stats if name in row]]
+            },
             "xg_matches": len(xg),
             "mean_xg": round(sum(xg) / len(xg), 3) if xg else None,
             "xg_per_shot": round(sum(v for v, n in shots) / sum(n for v, n in shots), 3)
@@ -256,11 +272,33 @@ async def live_facts(
         detail["performance"] = performance(detail["prior_stats"])
         if len(detail["prior_stats"]) < len(prior):
             LOG.warning("Partial prior match stats for %s %s", f.id, side)
+    for side, other in (("home", "away"), ("away", "home")):
+        attack = facts["observations"][side]["performance"]["for"]["observed_means"]
+        defense = facts["observations"][other]["performance"]["against"][
+            "observed_means"
+        ]
+        facts["observations"][side]["matchups"] = {
+            key: {"created": attack[key], "opponent_allowed": defense[key]}
+            for key in (
+                "shotsInsideBox",
+                "wonCorners",
+                "accurateCrosses",
+                "bigChances",
+                "setPieceGoals",
+                "shotsOnTarget",
+            )
+            if key in attack and key in defense
+        }
     return facts
 
 
 async def record_live(
-    path: Path, e: Evidence, forecast: Forecast | None, summary: dict
+    path: Path,
+    e: Evidence,
+    forecast: Forecast | None,
+    summary: dict,
+    *,
+    allow_ai: bool = True,
 ) -> None:
     stage = phase(e.fixture, e.collected_at)
     existing = {
@@ -269,15 +307,27 @@ async def record_live(
     needed = [
         m
         for m in MODELS
-        if m not in existing
+        if allow_ai
+        and m not in existing
         and os.getenv("GEMINI_API_KEY" if m == MODEL else "OPENROUTER_API_KEY")
     ]
-    if not needed:
+    if not needed and not any(m.opponent_id for m in e.home_results + e.away_results):
         return
     async with httpx.AsyncClient(timeout=22) as client:
         facts = await live_facts(client, e, forecast, summary, path)
         if datetime.now(UTC) >= e.fixture.kickoff:
             return
+
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(
+                """INSERT OR IGNORE INTO football_snapshots VALUES (?,?,?,?)""",
+                (
+                    e.fixture.id,
+                    stage,
+                    e.collected_at.isoformat(),
+                    json.dumps(facts, allow_nan=False),
+                ),
+            )
 
         async def record(model: str) -> None:
             try:
