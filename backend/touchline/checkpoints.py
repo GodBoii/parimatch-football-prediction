@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from starlette.concurrency import run_in_threadpool
 
 from .benchmarks import Entry, phase, save
+from .live_picks import record_live
 from .predict import baseline, predict
 from .schemas import Fixture
 
@@ -68,7 +69,12 @@ def refresh(store, feed):
             ):
                 continue
             evidence = feed.evidence(fixture, summary, now)
-            record(store.path, evidence, predict(evidence, store.path))
+            forecast = predict(evidence, store.path)
+            record(store.path, evidence, forecast)
+            if forecast and datetime.now(UTC) < fixture.kickoff:
+                asyncio.run(
+                    record_live(store.path, evidence, forecast, summary, allow_ai=False)
+                )
         except Exception:
             LOG.exception("Could not refresh fixture %s", original.id)
 
