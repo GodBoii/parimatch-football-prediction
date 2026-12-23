@@ -8,9 +8,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
-
-from touchline.predict import predict, LEAGUE_PRIOR, PRIOR_MATCHES
-from touchline.ratings import Ensemble, Ratings, games, distribution
+from touchline.predict import LEAGUE_PRIOR, PRIOR_MATCHES, predict
+from touchline.ratings import Ensemble, Ratings, distribution, games
 from touchline.schemas import Evidence
 
 SIDES = ("home", "draw", "away")
@@ -66,7 +65,7 @@ def historical(snapshots):
     old = {}
     for g in ordered:
 
-        def form(team):
+        def form(team, g=g):
             recent = [
                 (l, x, y)
                 for t, l, x, y in history[team]
