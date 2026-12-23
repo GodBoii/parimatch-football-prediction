@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
-from touchline.predict import LEAGUE_PRIOR, PRIOR_MATCHES, predict
+from touchline.predict import LEAGUE_PRIOR, PRIOR_MATCHES, compare_versions
 from touchline.ratings import Ensemble, Ratings, distribution, games
 from touchline.schemas import Evidence
 
@@ -43,6 +43,31 @@ def compare(first, second):
         "Paired log loss change, new minus old, descriptive 95% bootstrap interval",
         round(diff.mean(), 4),
         np.quantile(means, [0.025, 0.975]),
+    )
+
+
+def compare_draws(base, updated, y):
+    actual = np.array(y) == 1
+    for name, p in (("v2", base), ("v3", updated)):
+        d = np.asarray(p)[:, 1]
+        print(
+            name,
+            "draw Brier",
+            round(np.mean((d - actual) ** 2), 6),
+            "binary log loss",
+            round(-np.mean(np.where(actual, np.log(d), np.log1p(-d))), 6),
+        )
+    compare(metrics("Touchline v3", updated, y), metrics("Touchline v2", base, y))
+    diff = (np.argmax(updated, axis=1) == y).astype(int) - (
+        np.argmax(base, axis=1) == y
+    ).astype(int)
+    print(
+        "Recovered",
+        sum(diff > 0),
+        "lost",
+        sum(diff < 0),
+        "accuracy change",
+        f"{diff.mean() * 100:+.3f} pp",
     )
 
 
@@ -113,7 +138,9 @@ def historical(snapshots):
     ):
         metrics(name, p, y)
     new = model.probabilities(x)
-    compare(metrics("Touchline v2", new, y), old_loss)
+    print("Draw calibration", model.draw_model.specialist, model.draw_model.weight)
+    compare_draws(model.v2(x), new, y)
+    compare(metrics("Touchline v3", new, y), old_loss)
     for league in sorted({g.league for g, f in sample}):
         idx = [i for i, (g, f) in enumerate(sample) if g.league == league]
         if len(idx) >= 100:
@@ -143,11 +170,17 @@ def main():
     print("Frozen pre-match snapshots; replay variants may know outcomes")
     with TemporaryDirectory() as folder:
         new = {}
+        reference = {}
         for e in snapshots:
             if e.fixture.id in scores:
                 assert e.collected_at < e.fixture.kickoff
-                f = predict(e, Path(folder) / "history.db")
+                previous, f = compare_versions(e, Path(folder) / "history.db")
                 if f:
+                    reference[e.fixture.id] = [
+                        previous.home,
+                        previous.draw,
+                        previous.away,
+                    ]
                     new[e.fixture.id] = [f.home, f.draw, f.away]
         ids = sorted(scores.keys() & new.keys() & saved["baseline Poisson"].keys())
         print("Coverage", len(ids), "/", len(scores))
@@ -171,7 +204,8 @@ def main():
                     len(ids),
                     "picks only",
                 )
-        compare(metrics("Touchline v2", [new[i] for i in ids], y), old)
+        compare_draws([reference[i] for i in ids], [new[i] for i in ids], y)
+        compare(metrics("Touchline v3", [new[i] for i in ids], y), old)
 
 
 if __name__ == "__main__":
