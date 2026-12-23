@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { ArrowRight, ChartNoAxesColumn, ChevronLeft, ChevronRight, MapPin, Trophy } from "lucide-react";
-import { Crest } from "./match-ui";
+import { FaceOff } from "./face-off";
+import "./arcade.css";
 import { dayLabel, kickoffTime, localDate } from "./dates";
 import type { Fixture } from "./api";
 import type { Snapshot } from "./snapshot";
@@ -48,8 +49,7 @@ export function Spotlight({ fixture, saved, timezone, starting, error, onAnalyze
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const available = saved || (fixture.state === "scheduled" && Date.parse(fixture.kickoff) > Date.now());
   return (
-    <aside className="spotlight" aria-label="Selected match">
-      <div className="stands" aria-hidden="true" />
+    <aside data-palette={fixture.id.charCodeAt(fixture.id.length - 1) % 4} className="spotlight" aria-label="Selected match">
       <div className="feature-nav">
         <span>
           <Trophy size={16} />
@@ -85,22 +85,10 @@ export function Spotlight({ fixture, saved, timezone, starting, error, onAnalyze
           if (Math.abs(dx) > Math.max(48, 2 * Math.abs(dy))) step(dx < 0 ? 1 : -1);
         }}
       >
-        <div className="duel" aria-live="polite" aria-atomic="true">
-          <div>
-            <Crest team={fixture.home} large />
-            <strong>{fixture.home.name}</strong>
-          </div>
-          <div className="match-time">
-            <time dateTime={fixture.kickoff}>{kickoffTime(fixture.kickoff, timezone)}</time>
-            <span>{dayLabel(localDate(new Date(fixture.kickoff)), {day:"numeric", month:"short", weekday:"short"})}</span>
-          </div>
-          <div>
-            <Crest team={fixture.away} large />
-            <strong>{fixture.away.name}</strong>
-          </div>
-        </div>
+        <FaceOff home={fixture.home} away={fixture.away} />
         <div className="venue">
-
+          <time dateTime={fixture.kickoff}>{kickoffTime(fixture.kickoff, timezone)}</time>
+          <span>{dayLabel(localDate(new Date(fixture.kickoff)), {day:"numeric", month:"short", weekday:"short"})}</span>
           {fixture.venue && (
             <span>
               <MapPin size={14} />
