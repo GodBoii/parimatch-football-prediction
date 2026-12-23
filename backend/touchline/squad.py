@@ -86,6 +86,13 @@ def season_stats(row: dict) -> dict[str, int]:
     splits = object_value(object_value(row.get("statistics")).get("splits"))
     keys = (
         "appearances",
+        "minutes",
+        "minutesPlayed",
+        "starts",
+        "totalShots",
+        "chancesCreated",
+        "interceptions",
+        "tacklesWon",
         "subIns",
         "totalGoals",
         "goalAssists",
