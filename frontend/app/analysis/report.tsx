@@ -91,6 +91,16 @@ export function MatchReport({id, embedded = false, saved}: {id: string; embedded
     {rows.some(item => item.model === "Touchline v2") && <p className="review-note">Touchline v2 · {methods[selected]} before kickoff · External forecasts and odds carry 0% weight. Other picks are shown for comparison.</p>}
     {row.retrospective && <p className="review-note">This review was made after the final whistle.</p>}
     <div className="review-picks">{rows.map(item => <Prediction row={item} key={item.model}/>)}</div>
+    {row.quality && <section className="review-activity">
+      <h2>Chance quality <span>Historical observations</span></h2>
+      <p>Average expected goals created and conceded across up to 10 recent games. Coverage varies by team. These observations are separate from the score forecast.</p>
+      {(["home", "away"] as const).map(side => {
+        const stats = row.quality![side];
+        return <p key={side}><strong>{row[side]}</strong> · {stats.xg === null ? "xG unavailable" : `${stats.xg.toFixed(2)} xG (${stats.coverage} games)`} · {stats.xga === null ? "xGA unavailable" : `${stats.xga.toFixed(2)} xGA (${stats.conceded_coverage} games)`}
+          {stats.rest !== null && ` · ${stats.rest} days between kickoffs`} · {stats.starters === 11 ? "XI confirmed" : "XI unconfirmed"}
+        </p>;
+      })}
+    </section>}
     {rows.length === 1 && <p className="review-note">Only one prediction is available for this match.</p>}
     {first && <Activity row={first}/>}
     {!embedded && rows.filter((item, i) => item.match_evidence &&
