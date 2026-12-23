@@ -14,8 +14,8 @@ const record = z.object({
   id: z.string().regex(/^\d+$/), home: z.string(), away: z.string(), competition: z.string(),
   home_logo: z.string().nullable().optional(), away_logo: z.string().nullable().optional(),
   kickoff: z.string().datetime({ offset: true }), created: z.string().datetime({ offset: true }),
-  variant: z.enum(["original", "independent", "enriched", "live", "baseline"]),
-  model: z.enum(["gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free", "Poisson"]),
+  variant: z.enum(["original", "independent", "enriched", "live", "baseline", "early", "48h", "24h", "6h", "60m", "10m"]),
+  model: z.enum(["gemini-decision-1", "meta/muse-ember-1.1", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free", "Poisson", "Recent form", "Touchline v2"]),
   pick: side, retrospective: z.boolean(),
   probabilities: z.object({ home: chance, draw: chance, away: chance }).nullable(),
   hit: z.boolean().nullable(), score: z.string().nullable(),
@@ -30,18 +30,25 @@ export const methods = {
   original: "Original picks",
   independent: "Match form",
   enriched: "Full match review",
-  live: "Latest picks",
+  live: "Legacy live picks",
+  baseline: "Original baseline",
+  early: "Over 48 hours",
+  "48h": "24–48 hours",
+  "24h": "6–24 hours",
+  "6h": "1–6 hours",
+  "60m": "10–60 minutes",
+  "10m": "Final 10 minutes",
 };
 export type Method = keyof typeof methods;
 export type Row = Omit<z.infer<typeof record>, "model" | "variant"> & {
-  model: "Model 1" | "Model 2" | "Model 1 (legacy)" | "Model 1 (NVIDIA)"; variant: Method;
+  model: "Model 1" | "Model 2" | "Model 1 (legacy)" | "Model 1 (NVIDIA)" | "Touchline v2" | "Recent form" | "Poisson"; variant: Method;
 };
 type State = {kind: "loading"} | {kind: "error"} | {kind: "ready"; rows: Row[]};
 
 function parseRows(data: unknown): Row[] {
   return record.array().parse(data).flatMap((row): Row[] => {
-    if (row.model === "Poisson" || row.variant === "baseline") return [];
     const labels = {
+      "Touchline v2": "Touchline v2", "Recent form": "Recent form", "Poisson": "Poisson",
       "gemini-decision-1": "Model 2",
       "meta/muse-ember-1.1": "Model 1",
       "meta/muse-ember-1.1:free": "Model 1 (legacy)",
