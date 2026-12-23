@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
-import "@fontsource-variable/fredoka/index.css";
-import "@fontsource-variable/nunito/index.css";
+import "@fontsource/barlow-condensed/latin-800.css";
+import "@fontsource-variable/inter/index.css";
 import { WorkspaceTabs } from "./workspace-tabs";
 import "./globals.css";
 import "./editions.css";
 
-export const viewport: Viewport = { themeColor: "#121e32" };
+export const viewport: Viewport = { themeColor: "#0c0e10" };
 
 export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
