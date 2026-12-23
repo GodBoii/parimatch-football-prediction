@@ -214,7 +214,7 @@ export function Dashboard() {
   return (
     <main className="shell main-content" id="main-content" tabIndex={-1}>
       <header className="page-heading">
-        <h1>{tab === "fixtures" ? "Match centre" : tab === "history" ? "Run history" : "Analysis"}</h1>
+        <h1>{tab === "fixtures" ? <>Match <em>centre</em></> : tab === "history" ? "Run history" : "Analysis"}</h1>
         {tab === "fixtures" && !preview && <FixtureDate clock={clock} changeDay={changeDay} />}
       </header>
       {tab === "fixtures" && preview && (
