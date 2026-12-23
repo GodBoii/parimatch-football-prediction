@@ -117,7 +117,7 @@ export function MatchPoster({ title }: { title: string }) {
     <header className="match-poster">
       <div className="pitch" aria-hidden="true" />
       <div className="scoreboard">
-        <h1>{title}</h1>
+        <h2>{title}</h2>
         <div className="kick-score" role="status">
           <span>{score === 5 ? "Goal!" : kicks ? score + " / 5 kicks" : "Kick the ball"}</span>
           <div aria-hidden="true">
