@@ -23,6 +23,11 @@ import { FixtureDate } from "./fixture-date";
 import { dayLabel, kickoffTime, localDate } from "./dates";
 import { MatchTeams, Status } from "./match-ui";
 
+const savedPick = new Map(snapshot.map(({fixture, predictions}) => {
+  const { pick } = predictions[0];
+  return [fixture.id, pick === "draw" ? "Draw" : pick + " win"];
+}));
+
 const AnalysisMatches = dynamic(() => import("./analysis/matches").then(m => m.AnalysisMatches), {
   loading: () => <p className="list-state" role="status">Loading matches…</p>,
 });
@@ -336,7 +341,7 @@ export function Dashboard() {
                       <MatchTeams fixture={fixture} />
                       {preview ? (
                         <span className="pick">
-                          {snapshot.find((entry) => entry.fixture.id === fixture.id)?.picks[0]} win
+                          {savedPick.get(fixture.id)}
                         </span>
                       ) : (
                         <Status state={fixture.state} />
