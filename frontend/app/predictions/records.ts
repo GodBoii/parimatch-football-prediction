@@ -64,14 +64,14 @@ function parseRows(data: unknown): Row[] {
   });
 }
 
-// The bundled benchmark includes Decision model probabilities, but no final scores.
-const savedRows = snapshot.map(({fixture, chances, picks, created}): Row => ({
-  id: fixture.id, competition: fixture.competition, kickoff: fixture.kickoff, created,
-  home: fixture.home.name, away: fixture.away.name,
-  home_logo: fixture.home.logo, away_logo: fixture.away.logo,
-  model: "Decision model", variant: "saved", pick: picks[0], probabilities: chances,
-  retrospective: false, hit: null, score: null,
-}));
+export const savedRows = snapshot.flatMap(({fixture, predictions}) =>
+  predictions.map((prediction): Row => ({
+    ...prediction, id: fixture.id, competition: fixture.competition, kickoff: fixture.kickoff,
+    home: fixture.home.name, away: fixture.away.name,
+    home_logo: fixture.home.logo, away_logo: fixture.away.logo,
+    variant: "saved", retrospective: false, hit: null, score: null,
+  })),
+);
 
 export function reportUrl(row: Row) {
   return row.variant === "saved" ? "/analysis/saved-" + row.id : "/analysis/match-" + row.id + "?view=" + row.variant;
