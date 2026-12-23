@@ -14,6 +14,7 @@ import numpy as np
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 
+from .draws import DrawModel
 from .schemas import Evidence
 
 
@@ -78,6 +79,7 @@ class Team:
     attack: float = 0
     defense: float = 0
     last: int = 0
+    totals: deque = field(default_factory=lambda: deque(maxlen=20))
     form: deque = field(default_factory=lambda: deque(maxlen=20))
 
     def features(self, t):
@@ -108,6 +110,8 @@ class Ratings:
             return max(0.2, min(4, mean * exp(0.55 * (attack - defense))))
 
         x, y = rate(base + edge, h[1], a[2]), rate(base - edge, a[1], h[2])
+        histories = [self.teams[k] for k in (home, away)]
+        played = sum(len(team.form) for team in histories)
         return [
             x,
             y,
@@ -119,6 +123,10 @@ class Ratings:
             *(u - v for u, v in zip(h, a)),
             h[1] + a[1],
             h[2] + a[2],
+            (sum(team.form.count(0) for team in histories) + 10) / (played + 40),
+            (sum(sum(team.totals) for team in histories) + 40 * base) / (played + 20),
+            (sum(sum(t <= 1 for t in team.totals) for team in histories) + 5)
+            / (played + 20),
         ]
 
     def update(self, g, features):
@@ -137,6 +145,7 @@ class Ratings:
             team.elo = elo + delta
             team.attack = 0.97 * att + 0.065 * (min(scored, 5) - gf)
             team.defense = 0.97 * defense + 0.065 * (ga - min(conceded, 5))
+            team.totals.append(min(scored + conceded, 8))
             team.form.append(max(-4, min(4, scored - conceded)))
             team.last = g.time
         league = self.leagues[g.league]
@@ -197,6 +206,7 @@ class Ensemble:
         self.models = []
         self.weights = np.array([1.0])
         self.temperature = 1
+        self.draw_model = None
         if len(rows) < 400:
             return
         split = rows[int(0.8 * len(rows))][0].time
@@ -211,16 +221,17 @@ class Ensemble:
         x, y = arrays(train)
         if len(set(y)) < 3:
             return
+        original = np.ascontiguousarray(x[:, :17])
         self.rho = fit_rho(train)
         self.models = [
-            LogisticRegression(C=0.25, max_iter=400).fit(x, y),
+            LogisticRegression(C=0.25, max_iter=400).fit(original, y),
             GradientBoostingClassifier(
                 n_estimators=32,
                 max_depth=2,
                 min_samples_leaf=35,
                 learning_rate=0.07,
                 random_state=0,
-            ).fit(x, y),
+            ).fit(original, y),
         ]
         vx, vy = arrays(valid)
         parts = self.parts(vx)
@@ -241,7 +252,10 @@ class Ensemble:
                 if loss < best:
                     best, self.weights, self.temperature = loss, np.array(w), temp
 
+        self.draw_model = DrawModel(x, y, vx, vy, self.v2(vx)[:, 1])
+
     def parts(self, x):
+        x = np.ascontiguousarray(np.asarray(x)[:, :17])
         return np.array(
             [
                 [distribution(f, self.rho) for f in x],
@@ -249,6 +263,10 @@ class Ensemble:
             ]
         )
 
-    def probabilities(self, x):
+    def v2(self, x):
         p = np.tensordot(self.weights, self.parts(x), axes=1) ** (1 / self.temperature)
         return p / p.sum(axis=1, keepdims=True)
+
+    def probabilities(self, x):
+        base = self.v2(x)
+        return self.draw_model.adjust(x, base) if self.draw_model else base
