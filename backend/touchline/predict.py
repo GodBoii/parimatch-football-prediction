@@ -70,9 +70,15 @@ def baseline(evidence: Evidence) -> Forecast | None:
 
 
 def predict(evidence: Evidence, path: Path | None = None) -> Forecast | None:
+    return compare_versions(evidence, path)[1]
+
+
+def compare_versions(
+    evidence: Evidence, path: Path | None = None
+) -> tuple[Forecast | None, Forecast | None]:
     f = evidence.fixture
     if evidence.collected_at >= f.kickoff or f.state != "scheduled":
-        return None
+        return None, None
 
     def completed(matches):
         unique = {
@@ -87,7 +93,7 @@ def predict(evidence: Evidence, path: Path | None = None) -> Forecast | None:
 
     home, away = completed(evidence.home_results), completed(evidence.away_results)
     if min(len(home), len(away)) < MIN_RESULTS:
-        return None
+        return None, None
     ordered = (
         archive(path, evidence)
         if path
@@ -102,9 +108,10 @@ def predict(evidence: Evidence, path: Path | None = None) -> Forecast | None:
     ratings = Ratings()
     rows = list(ratings.walk(ordered))
     if min(len(ratings.teams[k].form) for k in (f.home.id, f.away.id)) < MIN_RESULTS:
-        return baseline(
+        fallback = baseline(
             evidence.model_copy(update={"home_results": home, "away_results": away})
         )
+        return fallback, fallback
     features = ratings.features(
         int(f.kickoff.timestamp()), f.competition, f.home.id, f.away.id, f.neutral
     )
@@ -114,22 +121,35 @@ def predict(evidence: Evidence, path: Path | None = None) -> Forecast | None:
         reverse = ratings.features(
             int(f.kickoff.timestamp()), f.competition, f.away.id, f.home.id, True
         )
-        forward, backward = model.probabilities([features, reverse])
-        p = (forward + backward[::-1]) / 2
+        inputs = [features, reverse]
     else:
-        p = model.probabilities([features])[0]
-    return Forecast(
-        model="Touchline v2",
-        home=p[0],
-        draw=p[1],
-        away=p[2],
-        expected_home_goals=round(features[0], 2),
-        expected_away_goals=round(features[1], 2),
-        most_likely=("home", "draw", "away")[p.argmax()],
-        home_sample=len(ratings.teams[f.home.id].form),
-        away_sample=len(ratings.teams[f.away.id].form),
-        training_matches=model.n,
-        league_matches=ratings.leagues[f.competition][0],
-        weights=model.weights.tolist(),
-        temperature=model.temperature,
+        inputs = [features]
+
+    def forecast(name, probs):
+        if f.neutral:
+            forward, backward = probs
+            p = (forward + backward[::-1]) / 2
+        else:
+            p = probs[0]
+        return Forecast(
+            model=name,
+            home=p[0],
+            draw=p[1],
+            away=p[2],
+            expected_home_goals=round(features[0], 2),
+            expected_away_goals=round(features[1], 2),
+            most_likely=("home", "draw", "away")[p.argmax()],
+            home_sample=len(ratings.teams[f.home.id].form),
+            away_sample=len(ratings.teams[f.away.id].form),
+            training_matches=model.n,
+            league_matches=ratings.leagues[f.competition][0],
+            weights=model.weights.tolist(),
+            temperature=model.temperature,
+            draw_weight=model.draw_model.weight
+            if name == "Touchline v3" and model.draw_model
+            else 0,
+        )
+
+    return forecast("Touchline v2", model.v2(inputs)), forecast(
+        "Touchline v3", model.probabilities(inputs)
     )
