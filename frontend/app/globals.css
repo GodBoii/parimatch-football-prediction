@@ -12,7 +12,7 @@ body {
   margin: 0;
   background: var(--base);
   color: var(--text);
-  font-family: "Nunito Variable", sans-serif;
+  font-family: "Inter Variable", sans-serif;
   font-variant-numeric: tabular-nums;
 }
 a { color: inherit; text-decoration: none; }
