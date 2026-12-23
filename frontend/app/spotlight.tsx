@@ -14,7 +14,7 @@ export function Chances({ saved }: { saved: Snapshot }) {
     <div className="chances">
       <div className="stat-title">
         <ChartNoAxesColumn size={17} />
-        Win probability <small>Model 2</small>
+        Win probability <small>Decision model</small>
       </div>
       <div className="split" aria-hidden="true">
         {sides.map((side) => (
