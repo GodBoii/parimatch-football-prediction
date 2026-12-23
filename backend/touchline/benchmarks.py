@@ -56,6 +56,10 @@ def phase(fixture: Fixture, now: datetime) -> str:
 def initialize(path: Path) -> None:
     with closing(sqlite3.connect(path)) as db:
         db.executescript("""
+            CREATE TABLE IF NOT EXISTS football_snapshots (
+                fixture_id TEXT, stage TEXT, snapshot TEXT, facts TEXT CHECK(json_valid(facts)),
+                PRIMARY KEY(fixture_id,stage)
+            );
             CREATE TABLE IF NOT EXISTS predictions (
                 fixture_id TEXT NOT NULL, variant TEXT NOT NULL, model TEXT NOT NULL,
                 kickoff TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)),
@@ -101,6 +105,9 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
         """,
             (fixture_id, MUSE, OPENROUTER_MODEL, "nvidia/nemotron-3.5-super-vl:free", fixture_id, fixture_id),
         ).fetchall()
+        snapshots = {stage: json.loads(raw) for stage,raw in db.execute(
+            "SELECT stage,facts FROM football_snapshots WHERE fixture_id=?", (fixture_id,)
+        )} if fixture_id else {}
     output = []
     for payload, home, away, detail in rows:
         r = json.loads(payload)
@@ -108,6 +115,18 @@ def results(path: Path, fixture_id: str | None = None) -> list[dict]:
         if detail:
             saved = json.loads(detail)
             facts = saved.get("input", saved)
+            if r["model"] == "Touchline v2":
+                research = snapshots.get(r["variant"],{})
+                if research.get("snapshot_time") == saved.get("snapshot"):
+                    facts = research
+                    r["quality"] = {
+                        side: {"xg":data["performance"]["for"]["mean_xg"],
+                               "xga":data["performance"]["against"]["mean_xg"],
+                               "coverage":data["performance"]["for"]["xg_matches"],
+                               "conceded_coverage":data["performance"]["against"]["xg_matches"],
+                               "rest":data["rest_days"],"starters":len(data["confirmed_lineup"])}
+                        for side,data in facts["observations"].items() if side in ("home","away")
+                    }
             observations = facts.get("observations", {})
             if saved.get("match_evidence"):
                 snapshot = Evidence.model_validate(saved["match_evidence"])
