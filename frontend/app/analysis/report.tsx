@@ -76,10 +76,12 @@ export function MatchReport({id, embedded = false, saved}: {id: string; embedded
   if (state.kind === "error") return <p role="alert" className="list-state">Couldn’t load predictions. <button className="small-button" onClick={retry}>Retry</button></p>;
   const variants = choices.filter(v => state.rows.some(r => r.variant === v));
   const selected = choice && variants.includes(choice) ? choice : variants[0];
-  const rows = state.rows.filter(r => r.variant === selected).sort((a,b) => Number(b.model === "Touchline v2") - Number(a.model === "Touchline v2") || a.model.localeCompare(b.model));
+  const order = (r: Row) => r.model === "Touchline model" ? 0 : r.model.startsWith("Touchline") ? 1
+    : r.model.startsWith("Reasoning") ? 2 : r.model === "Decision model" ? 3 : 4;
+  const rows = state.rows.filter(r => r.variant === selected).sort((a,b) => order(a) - order(b));
   const row = rows[0];
   if (!row) return <p className="list-state">No match predictions have been saved yet.</p>;
-  const first = rows.find(r => r.model.startsWith("Model 1"));
+  const first = rows.find(r => r.model.startsWith("Reasoning model"));
   return <>
     {!embedded && <header className="review-heading">
       <p>{row.competition} · {new Date(row.kickoff).toLocaleString("en-GB", {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})}</p>
@@ -88,7 +90,7 @@ export function MatchReport({id, embedded = false, saved}: {id: string; embedded
     {variants.length > 1 && <div className="review-options" role="group" aria-label="Saved predictions">
       {variants.map(v => <button key={v} aria-pressed={selected === v} onClick={() => setChoice(v)}>{methods[v]}</button>)}
     </div>}
-    {rows.some(item => item.model === "Touchline v2") && <p className="review-note">Touchline v2 · {methods[selected]} before kickoff · External forecasts and odds carry 0% weight. Other picks are shown for comparison.</p>}
+    {row.model.startsWith("Touchline") && <p className="review-note">{row.model} · {methods[selected]} before kickoff · External forecasts and odds carry 0% weight. Other picks are shown for comparison.</p>}
     {row.retrospective && <p className="review-note">This review was made after the final whistle.</p>}
     <div className="review-picks">{rows.map(item => <Prediction row={item} key={item.model}/>)}</div>
     {row.quality && <section className="review-activity">
