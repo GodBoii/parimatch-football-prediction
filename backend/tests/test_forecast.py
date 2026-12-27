@@ -103,6 +103,14 @@ class ForecastTests(TestCase):
 
 
 class RunStoreTests(TestCase):
+    def test_history_includes_runs_beyond_the_recent_window(self):
+        with TemporaryDirectory() as directory:
+            store = RunStore(Path(directory) / "runs.sqlite3")
+            for i in range(51):
+                store.create(FIXTURE.model_copy(update={"id": str(i + 1)}))
+            self.assertEqual(len(store.list(include_evidence=False)), 51)
+            self.assertEqual(len(store.list()), 50)
+
     def test_resuming_after_restart_keeps_the_already_saved_forecast(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "runs.sqlite3"
