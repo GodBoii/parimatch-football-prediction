@@ -32,14 +32,6 @@ const AnalysisMatches = dynamic(() => import("./analysis/matches").then(m => m.A
 });
 
 type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string };
-const runStatus = {
-  queued: "Queued",
-  running: "Running",
-  completed: "Complete",
-  insufficient: "Insufficient evidence",
-  failed: "Failed",
-};
-
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong. Please retry.";
 }
@@ -198,23 +190,10 @@ export function Dashboard() {
     setReload((value) => value + 1);
   }
 
-  const records = tab !== "history" ? [] : preview
-    ? snapshot
-        .map(({ fixture, created }) => ({
-          id: "saved-" + fixture.id,
-          fixture,
-          created_at: created,
-          status: "completed" as const,
-        }))
-        .reverse()
-    : history.status === "ready"
-      ? history.data
-      : [];
-
   return (
     <main className="shell main-content" id="main-content" tabIndex={-1}>
       <header className="page-heading">
-        <h1>{tab === "fixtures" ? <>Match <em>centre</em></> : tab === "history" ? "Run history" : "Analysis"}</h1>
+        <h1>{tab === "fixtures" ? <>Match <em>centre</em></> : tab === "history" ? "Match history" : "Analysis"}</h1>
         {tab === "fixtures" && !preview && <FixtureDate clock={clock} changeDay={changeDay} />}
       </header>
       {tab === "fixtures" && preview && (
@@ -368,44 +347,18 @@ export function Dashboard() {
       </details>}
       {tab === "analysis" && <AnalysisMatches />}
       {tab === "history" && (
-        <section className="fixtures-section history-board" aria-labelledby="history-title">
-          <div className="section-title">
-            <h2 id="history-title">Recent analyses</h2>
-          </div>
-          {!preview && history.status === "loading" && (
-            <p className="list-state" role="status">
-              Loading saved analyses…
-            </p>
-          )}
+        <>
           {!preview && history.status === "error" && (
             <div className="list-state" role="alert">
-              <p>{history.message}</p>
-              <button className="small-button" onClick={retry}>
-                Retry
-              </button>
+              Couldn't load individual runs. <button className="small-button" onClick={retry}>Retry</button>
             </div>
           )}
-          {(preview || history.status === "ready") &&
-            (records.length ? (
-              <div className="history-list">
-                {records.map((result) => (
-                  <Link prefetch={false} className="history-row" key={result.id} href={analysisUrl(result.id)}>
-                    <MatchTeams fixture={result.fixture} />
-                    <span>{runStatus[result.status]}</span>
-                    <time dateTime={result.created_at}>{new Date(result.created_at).toLocaleDateString()}</time>
-                    <ChevronRight size={16} />
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="list-state">
-                No analyses yet.{" "}
-                <Link className="small-button" href="/">
-                  Choose a match
-                </Link>
-              </p>
-            ))}
-        </section>
+          {!preview && history.status === "loading" ? (
+            <p className="list-state" role="status">Loading match history...</p>
+          ) : (
+            <AnalysisMatches key="history" runs={!preview && history.status === "ready" ? history.data : []} />
+          )}
+        </>
       )}
     </main>
   );
