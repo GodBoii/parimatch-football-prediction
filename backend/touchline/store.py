@@ -103,6 +103,6 @@ class RunStore:
         with self.connection() as db:
             rows = db.execute("""
                 SELECT CASE WHEN ? THEN payload ELSE json_remove(payload, '$.evidence') END
-                FROM runs ORDER BY created_at DESC LIMIT 50
-            """, (include_evidence,)).fetchall()
+                FROM runs ORDER BY created_at DESC LIMIT ?
+            """, (include_evidence, 50 if include_evidence else -1)).fetchall()
         return [RUN.validate_json(payload) for (payload,) in rows]
